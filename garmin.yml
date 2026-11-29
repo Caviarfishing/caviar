@@ -1,0 +1,63 @@
+name: Garmin - Cota Dunarii
+on:
+  push:
+    paths: ['garmin/**', 'garmin.zip', '.github/workflows/garmin.yml']
+  workflow_dispatch:
+permissions:
+  contents: write
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    container: ghcr.io/matco/connectiq-tester:latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Sursa
+        run: |
+          if [ -f garmin.zip ] && [ ! -d garmin ]; then apt-get update -qq && apt-get install -y -qq unzip >/dev/null && unzip -q garmin.zip; fi
+          ls -R garmin | head -40
+      - name: Cheie dezvoltator
+        env:
+          KEY_B64: ${{ secrets.GARMIN_KEY_B64 }}
+        run: |
+          if [ -n "$KEY_B64" ]; then echo "$KEY_B64" | base64 -d > key.der; echo "cheie din secret";
+          else openssl genrsa -out key.pem 4096 && openssl pkcs8 -topk8 -inform PEM -outform DER -in key.pem -out key.der -nocrypt; echo "ATENTIE: cheie temporara"; fi
+      - name: Lista ceasuri compatibile
+        run: |
+          D=/root/.Garmin/ConnectIQ/Devices
+          ls $D | wc -l
+          : > cand.txt
+          for dir in $D/*/; do
+            id=$(basename "$dir"); f="$dir/compiler.json"
+            [ -f "$f" ] || continue
+            grep -q '"widget"' "$f" || continue
+            v=$(grep -o '"connectIQVersion" *: *"[0-9.]*"' "$f" | grep -o '[0-9][0-9.]*' | sort -V | tail -1)
+            [ -n "$v" ] || continue
+            if [ "$(printf '%s\n3.1.0\n' "$v" | sort -V | head -1)" = "3.1.0" ]; then echo "$id" >> cand.txt; fi
+          done
+          wc -l cand.txt
+      - name: Test pe fiecare ceas
+        run: |
+          cd garmin
+          : > ../ok.txt
+          for id in $(cat ../cand.txt); do
+            sed "s#@@PRODUCTS@@#            <iq:product id=\"$id\"/>#" manifest.xml.in > manifest.xml
+            if monkeyc -d "$id" -f monkey.jungle -o /tmp/t.prg -y ../key.der -w >/tmp/log.txt 2>&1; then echo "$id" >> ../ok.txt; else echo "EXCLUS $id: $(tail -2 /tmp/log.txt | tr '\n' ' ')"; fi
+          done
+          echo "Compatibile: $(wc -l < ../ok.txt)"; cat ../ok.txt | tr '\n' ' '
+      - name: Export pentru magazin (.iq) + test fenix7
+        run: |
+          cd garmin
+          P=$(sed 's#.*#            <iq:product id="&"/>#' ../ok.txt)
+          awk -v p="$P" '{ if ($0 ~ /@@PRODUCTS@@/) print p; else print }' manifest.xml.in > manifest.xml
+          mkdir -p ../out
+          monkeyc -e -f monkey.jungle -o ../out/CotaDunarii.iq -y ../key.der -w -r
+          for id in fenix7 fr265 venu3 fenix847mm; do grep -qx "$id" ../ok.txt && monkeyc -d $id -f monkey.jungle -o ../out/CotaDunarii-$id.prg -y ../key.der -w -r || true; done
+          cp ../ok.txt ../out/ceasuri-compatibile.txt
+          ls -la ../out
+      - uses: actions/upload-artifact@v4
+        with: { name: garmin, path: out }
+      - uses: softprops/action-gh-release@v2
+        with:
+          tag_name: garmin
+          name: Cota Dunarii - Garmin
+          files: out/*

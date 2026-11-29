@@ -39,6 +39,7 @@ def afdj():
     except Exception as e:
         print("AFDJ HTML:", e)
     if not rows:
+      try:
         x = ET.fromstring(get("https://afdj.ro/ro/tabel_cotele_dunarii/xml"))
         for it in x.findall("item"):
             g = lambda f: (it.findtext(f + "/value") or it.findtext(f) or "").strip() or None
@@ -47,6 +48,13 @@ def afdj():
             rows.append({"station": name, "cota": ri(num(g("field_cota"))), "variatie": ri(num(g("field_variatia"))),
                          "temp": num(g("field_temperatura_masurata")), "date": (g("field_field_data_actualiz_cote") or "")[:10],
                          "forecast": [ri(num(g(f"field_tendinta_{h}h"))) for h in HOURS]})
+      except Exception as e:
+        print("AFDJ XML:", e)
+    if not rows:
+        try:
+            rows = json.loads(get("https://home-maintenance.ro/wp-json/caviar/v1/afdj")).get("afdj") or []
+        except Exception as e:
+            print("AFDJ releu:", e)
     if not rows: raise RuntimeError("AFDJ gol")
     return rows
 
@@ -89,3 +97,20 @@ for name, fn in (("afdj", afdj), ("anm", anm), ("rss", rss)):
         except Exception: data = []
     with open(os.path.join(OUT, name + ".json"), "w", encoding="utf-8") as f:
         json.dump(data, f, ensure_ascii=False)
+
+
+# Date reduse pentru ceasul Garmin (Cota Dunarii): Tulcea primul, fara diacritice
+import unicodedata
+def ascii_(t): return unicodedata.normalize("NFKD", str(t or "")).encode("ascii", "ignore").decode()
+try:
+    rows = json.load(open(os.path.join(OUT, "afdj.json"), encoding="utf-8"))
+    rows = sorted(rows, key=lambda r: 0 if "tulcea" in str(r.get("station", "")).lower() else 1)
+    g = {"t": next((r.get("date") for r in rows if r.get("date")), ""),
+         "s": [{"n": ascii_(r.get("station")), "c": r.get("cota"), "v": r.get("variatie"),
+                "w": None if r.get("temp") is None else int(round(r["temp"])),
+                "f": (r.get("forecast") or [])[:3]} for r in rows if r.get("cota") is not None]}
+    with open(os.path.join(OUT, "garmin.json"), "w", encoding="utf-8") as f:
+        json.dump(g, f, ensure_ascii=True, separators=(",", ":"))
+    print("garmin OK", len(g["s"]))
+except Exception as e:
+    print("garmin EROARE", e)
