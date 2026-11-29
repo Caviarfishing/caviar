@@ -108,7 +108,13 @@ try:
     g = {"t": next((r.get("date") for r in rows if r.get("date")), ""),
          "s": [{"n": ascii_(r.get("station")), "c": r.get("cota"), "v": r.get("variatie"),
                 "w": None if r.get("temp") is None else int(round(r["temp"])),
-                "f": (r.get("forecast") or [])[:3]} for r in rows if r.get("cota") is not None]}
+                "f": (r.get("forecast") or [])[:5]} for r in rows if r.get("cota") is not None]}
+    try:
+        import datetime as _dt
+        d0 = _dt.datetime.strptime(g["t"][:10], "%d/%m/%Y")
+        g["z"] = [(d0 + _dt.timedelta(days=k)).strftime("%d.%m") for k in range(1, 6)]
+    except Exception:
+        g["z"] = ["+%d" % k for k in range(1, 6)]
     with open(os.path.join(OUT, "garmin.json"), "w", encoding="utf-8") as f:
         json.dump(g, f, ensure_ascii=True, separators=(",", ":"))
     print("garmin OK", len(g["s"]))
