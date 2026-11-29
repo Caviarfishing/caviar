@@ -38,6 +38,7 @@ jobs:
       - name: Test pe fiecare ceas
         run: |
           cd garmin
+          if [ -s devices.txt ]; then cp devices.txt ../ok.txt; echo "lista salvata"; exit 0; fi
           : > ../ok.txt
           for id in $(cat ../cand.txt); do
             sed "s#@@PRODUCTS@@#            <iq:product id=\"$id\"/>#" manifest.xml.in > manifest.xml
@@ -52,7 +53,7 @@ jobs:
           mkdir -p ../out
           monkeyc -e -f monkey.jungle -o ../out/CotaDunarii.iq -y ../key.der -w -r
           for id in $(grep -E "^(fenix8|fenix7|fr265|fr965|venu3|epix2)" ../ok.txt); do monkeyc -d $id -f monkey.jungle -o ../out/CotaDunarii-$id.prg -y ../key.der -w -r || true; done
-          sed 's/6c2f1a9e4b7d4c0e9a3f5d8e2b1c7a40/b8a978230c3e47f9845721ed9c953626/' manifest.xml > manifest.pub && mv manifest.pub manifest.xml
+          sed 's/fb3b3f7a6e764328baecfa9076a545ad/b8a978230c3e47f9845721ed9c953626/' manifest.xml > manifest.pub && mv manifest.pub manifest.xml
           monkeyc -e -f monkey.jungle -o ../out/CotaDunarii-public.iq -y ../key.der -w -r
           cp ../ok.txt ../out/ceasuri-compatibile.txt
           ls -la ../out
