@@ -24,6 +24,11 @@ jobs:
         with: { python-version: '3.12' }
       - name: Date AFDJ + ANM
         run: python fetch.py out/data
+      - name: Fisierele aplicatiei de ceas (pentru incarcare pe Garmin)
+        run: |
+          mkdir -p out/garmin
+          curl -sfL -o out/garmin/CotaDunarii.iq https://github.com/Caviarfishing/caviar/releases/download/garmin/CotaDunarii.iq || true
+          curl -sfL -o out/garmin/CotaDunarii-public.iq https://github.com/Caviarfishing/caviar/releases/download/garmin/CotaDunarii-public.iq || true
       - uses: actions/configure-pages@v5
       - uses: actions/upload-pages-artifact@v3
         with: { path: out }
