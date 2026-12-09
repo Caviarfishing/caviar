@@ -159,7 +159,7 @@ try:
         return {"t": ri(det.get("air_temperature")), "ws": ri((det.get("wind_speed") or 0) * 3.6),
                 "wd": ri(det.get("wind_from_direction")), "p": ri(p0),
                 "pt": None if (p0 is None or p6 is None) else ri(p6 - p0),
-                "s": sym.split("_")[0], "r": round(rain, 1),
+                "s": sym.split("_")[0], "nt": 1 if sym.endswith("_night") else 0, "r": round(rain, 1),
                 "d": keys, "x": [ri(max(days[k])) for k in keys], "n": [ri(min(days[k])) for k in keys]}
     for x in g["s"]:
         c = COORD.get(x["n"])
