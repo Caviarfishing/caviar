@@ -217,13 +217,13 @@ class LineChartView(ctx: Context) : View(ctx) {
     var series: List<Series> = emptyList()
     private val d = resources.displayMetrics.density
 
-    override fun onMeasure(wm: Int, hm: Int) = setMeasuredDimension(MeasureSpec.getSize(wm), (128 * d).toInt())
+    override fun onMeasure(wm: Int, hm: Int) = setMeasuredDimension(MeasureSpec.getSize(wm), ((if (series.size > 1) 156 else 128) * d).toInt())
 
     override fun onDraw(c: Canvas) {
         val n = labels.size
         if (n == 0 || series.isEmpty()) return
         val w = width.toFloat(); val h = height.toFloat()
-        val padX = 22 * d; val top = 30 * d; val bot = h - 26 * d
+        val padX = 22 * d; val top = 30 * d; val bot = h - (if (series.size > 1) 52 else 26) * d
         val all = series.flatMap { it.values }.filterNotNull()
         if (all.isEmpty()) return
         var lo = all.min(); var hi = all.max()
@@ -387,8 +387,11 @@ class WeatherSceneView(ctx: Context) : View(ctx) {
         c.drawCircle(x, y, r * 2.4f, paint().apply {
             shader = RadialGradient(x, y, r * 2.4f, intArrayOf(Color.argb(70, 200, 215, 255), Color.argb(0, 200, 215, 255)), null, Shader.TileMode.CLAMP)
         })
-        c.drawCircle(x, y, r * 0.85f, paint(Color.parseColor("#E9EEF7")))
-        c.drawCircle(x + r * 0.38f, y - r * 0.22f, r * 0.78f, paint(Color.parseColor("#0A1528")))
+        // secera: discul lunii minus un disc decalat (fără pată întunecată peste cer)
+        val full = Path().apply { addCircle(x, y, r * 0.85f, Path.Direction.CW) }
+        val cut = Path().apply { addCircle(x + r * 0.38f, y - r * 0.22f, r * 0.78f, Path.Direction.CW) }
+        full.op(cut, Path.Op.DIFFERENCE)
+        c.drawPath(full, paint(Color.parseColor("#E9EEF7")))
     }
 
     private fun stars(c: Canvas, w: Float, h: Float) {

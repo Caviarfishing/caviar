@@ -399,11 +399,11 @@ class MainActivity : Activity() {
                 }
                 setOnClickListener { selDay = i; render() }
             }
-            col.addView(text(if (i == 0) "Azi" else Fmt.dayShort(d.date), 13f, if (sel) WHITE else MUTED, if (sel) MEDIUM else REGULAR))
-            col.addView(text(Fmt.condEmoji(d.condition), 14f, WHITE, REGULAR))
+            col.addView(text(if (i == 0) "Azi" else Fmt.dayShort(d.date), 13f, if (sel) WHITE else MUTED, if (sel) MEDIUM else REGULAR).apply { gravity = Gravity.CENTER })
+            col.addView(text(Fmt.condEmoji(d.condition), 14f, WHITE, REGULAR).apply { gravity = Gravity.CENTER })
             col.addView(View(this).apply { background = GradientDrawable().apply { shape = GradientDrawable.OVAL; setColor(Fishing.color(d.fishScore)) } },
                 LinearLayout.LayoutParams(dp(7), dp(7)).apply { topMargin = dp(4) })
-            chips.addView(col, LinearLayout.LayoutParams(0, -2, 1f))
+            chips.addView(col, LinearLayout.LayoutParams(0, -2, 1f).apply { marginStart = dp(2); marginEnd = dp(2) })
         }
         content.addView(chips, LinearLayout.LayoutParams(-1, -2).apply { topMargin = dp(14) })
 
