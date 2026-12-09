@@ -1,0 +1,619 @@
+package ro.dunare.widget
+
+import android.Manifest
+import android.app.Activity
+import android.app.AlertDialog
+import android.content.pm.PackageManager
+import android.graphics.Color
+import android.graphics.Typeface
+import android.graphics.drawable.GradientDrawable
+import android.os.Build
+import android.os.Bundle
+import android.text.TextUtils
+import android.view.GestureDetector
+import android.view.Gravity
+import android.view.MotionEvent
+import android.view.View
+import android.view.ViewGroup
+import android.widget.FrameLayout
+import android.widget.ImageView
+import android.widget.LinearLayout
+import android.widget.ScrollView
+import android.widget.TextView
+import android.widget.Toast
+import kotlin.concurrent.thread
+import kotlin.math.abs
+
+// Tema ceasului Cota Dunării: bleumarin închis → negru, auriu, valuri animate
+private var NAVY = Theme.NAVY
+private var GOLD = Theme.GOLD
+private val WHITE = Color.WHITE
+private val MUTED = Theme.MUTED
+private const val TEXT_SCALE = 1.15f
+private const val HOOK_URL = "https://hookbaits.ro"
+private val CARD = Color.parseColor("#14FFFFFF")
+private val LINE = Color.parseColor("#22FFFFFF")
+
+private val LIGHT: Typeface = Theme.LIGHT
+private val THIN: Typeface = Theme.THIN
+private val MEDIUM: Typeface = Theme.MEDIUM
+private val REGULAR: Typeface = Theme.REGULAR
+
+class MainActivity : Activity() {
+    private lateinit var root: LinearLayout
+    private lateinit var content: LinearLayout
+    private lateinit var scroll: ScrollView
+    private var tab = 0
+    private var selDay = 0
+    private var busy = false
+    /** Vizualizare temporară după GPS; la redeschidere aplicația revine la locația principală (standard Tulcea). */
+    private var gpsMode = false
+
+    override fun onCreate(savedInstanceState: Bundle?) {
+        super.onCreate(savedInstanceState)
+        window.statusBarColor = Theme.BG_TOP
+        window.navigationBarColor = Theme.BG_BOT
+
+        val frame = FrameLayout(this)
+        frame.addView(WaveBackground(this), FrameLayout.LayoutParams(-1, -1))
+        // Glisare stânga / dreapta = tabul următor / anterior
+        val gd = GestureDetector(this, object : GestureDetector.SimpleOnGestureListener() {
+            override fun onFling(e1: MotionEvent?, e2: MotionEvent, vx: Float, vy: Float): Boolean {
+                if (e1 == null) return false
+                val dx = e2.x - e1.x; val dy = e2.y - e1.y
+                if (abs(dx) > dp(70) && abs(dx) > abs(dy) * 1.6f && abs(vx) > 600) {
+                    val nt = (tab + if (dx < 0) 1 else -1).coerceIn(0, 2)
+                    if (nt != tab) { tab = nt; render(); scroll.scrollTo(0, 0) }
+                    return true
+                }
+                return false
+            }
+        })
+        scroll = object : ScrollView(this) {
+            override fun dispatchTouchEvent(ev: MotionEvent): Boolean {
+                gd.onTouchEvent(ev)
+                return super.dispatchTouchEvent(ev)
+            }
+        }.apply { isFillViewport = true; isVerticalScrollBarEnabled = false }
+        root = LinearLayout(this).apply {
+            orientation = LinearLayout.VERTICAL
+            setPadding(dp(16), dp(10), dp(16), dp(90))
+        }
+        scroll.addView(root)
+        frame.addView(scroll, FrameLayout.LayoutParams(-1, -1))
+        setContentView(frame)
+        // Android 15 desenează aplicația sub bara de stare: păstrăm conținutul sub ceas și deasupra barei de jos
+        scroll.setOnApplyWindowInsetsListener { v, insets ->
+            val (top, bottom) = if (Build.VERSION.SDK_INT >= 30) {
+                val b = insets.getInsets(android.view.WindowInsets.Type.systemBars() or android.view.WindowInsets.Type.displayCutout())
+                b.top to b.bottom
+            } else {
+                @Suppress("DEPRECATION")
+                insets.systemWindowInsetTop to insets.systemWindowInsetBottom
+            }
+            v.setPadding(0, top, 0, bottom)
+            insets
+        }
+
+        render()
+        UpdateWorker.schedule(this)
+
+        Places.ensureDefault(this)
+        if (Build.VERSION.SDK_INT >= 33 &&
+            checkSelfPermission(Manifest.permission.POST_NOTIFICATIONS) != PackageManager.PERMISSION_GRANTED)
+            requestPermissions(arrayOf(Manifest.permission.POST_NOTIFICATIONS), 3)
+        refresh()
+    }
+
+    override fun onResume() {
+        super.onResume()
+        // la fiecare deschidere verificăm dacă a apărut o versiune nouă (cel mult o dată la 10 minute)
+        thread {
+            val before = AppUpdater.pendingUpdateReady(this)
+            runCatching { AppUpdater.check(this, 10 * 60_000L) }
+            if (!before && AppUpdater.pendingUpdateReady(this)) runOnUiThread { render() }
+        }
+    }
+
+    override fun onRequestPermissionsResult(code: Int, perms: Array<out String>, res: IntArray) {
+        super.onRequestPermissionsResult(code, perms, res)
+        if (code == 1 && res.any { it == PackageManager.PERMISSION_GRANTED } &&
+            Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q &&
+            checkSelfPermission(Manifest.permission.ACCESS_BACKGROUND_LOCATION) != PackageManager.PERMISSION_GRANTED
+        ) {
+            requestPermissions(arrayOf(Manifest.permission.ACCESS_BACKGROUND_LOCATION), 2)
+            return
+        }
+        if (res.any { it == PackageManager.PERMISSION_GRANTED }) { gpsMode = true; tab = 0 }
+        refresh()
+    }
+
+    private fun refresh() {
+        if (busy) return
+        busy = true; render()
+        thread {
+            runCatching { Repo.refresh(this, gpsMode, gpsMode) }
+            runCatching { Ranges.fetch(this) }
+            DunareWidgetProvider.updateAll(this)
+            runOnUiThread { busy = false; render() }
+        }
+    }
+
+    // =================== Ecran ===================
+
+    private fun render() {
+        val cfg = RemoteConfig.get(this)
+        GOLD = cfg.gold
+        Fishing.veryGood = cfg.veryGood; Fishing.good = cfg.good
+        root.removeAllViews()
+        val s = Repo.load(this)
+        topBar(s)
+        updateBanner()
+        tabs()
+        content = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL }
+        root.addView(content)
+        if (s == null) {
+            content.addView(text("Se încarcă datele…", 15f, MUTED, LIGHT).apply { setPadding(0, dp(24), 0, 0) })
+        } else when (tab) {
+            0 -> tabCota(s)
+            1 -> tabWeather(s)
+            else -> tabPlaces()
+        }
+        if (cfg.announcement.isNotBlank()) content.addView(LinearLayout(this).apply {
+            orientation = LinearLayout.VERTICAL; setPadding(dp(16), dp(12), dp(16), dp(12))
+            background = glass(18)
+            addView(text(cfg.announcement, 14f, WHITE, REGULAR))
+        }, 0, LinearLayout.LayoutParams(-1, -2).apply { topMargin = dp(14) })
+        releaseBanner(cfg)
+        val (_, name) = currentVersion()
+        root.addView(text("Caviar Weather $name", 11f, MUTED, LIGHT).apply { gravity = Gravity.CENTER; setPadding(0, dp(14), 0, 0) }, matchWrap())
+    }
+
+    /** Sus: sigla mică, numele, locația (atinge pentru schimbare) și reîmprospătare. */
+    private fun topBar(s: Snapshot?) {
+        val r = row().apply { setPadding(0, dp(4), 0, dp(6)) }
+        r.addView(ImageView(this).apply {
+            setImageResource(R.drawable.logo)
+            background = GradientDrawable().apply { shape = GradientDrawable.OVAL; setStroke(dp(2), GOLD) }
+            setPadding(dp(2), dp(2), dp(2), dp(2))
+        }, LinearLayout.LayoutParams(dp(54), dp(54)))
+        val mid = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL; setPadding(dp(12), 0, dp(8), 0) }
+        mid.addView(text("CAVIAR WEATHER", 12f, GOLD, MEDIUM).apply { letterSpacing = 0.15f })
+        mid.addView(text((if (gpsMode) "◉ " else "") + (s?.placeName ?: "Locație") + "  ▾", 18f, WHITE, REGULAR).apply {
+            maxLines = 1; ellipsize = TextUtils.TruncateAt.END
+        })
+        mid.addView(text(if (s != null) "actualizat ${Fmt.dateTime(s.updatedAt)}" else "se încarcă…", 11f, MUTED, LIGHT))
+        mid.setOnClickListener { chooseLocation() }
+        r.addView(mid, LinearLayout.LayoutParams(0, -2, 1f))
+        r.addView(text(if (busy) "…" else "↻", 24f, GOLD, LIGHT).apply {
+            gravity = Gravity.CENTER
+            background = GradientDrawable().apply { shape = GradientDrawable.OVAL; setColor(CARD); setStroke(dp(1), Theme.withAlpha(Theme.GOLD, 120)) }
+            setOnClickListener { refresh() }
+        }, LinearLayout.LayoutParams(dp(46), dp(46)))
+        root.addView(r, matchWrap())
+    }
+
+    /** Mesaj în aplicație când e descărcată o versiune nouă — o singură atingere pentru instalare. */
+    private fun updateBanner() {
+        if (!AppUpdater.pendingUpdateReady(this)) return
+        val b = row().apply {
+            setPadding(dp(16), dp(12), dp(12), dp(12))
+            background = GradientDrawable(GradientDrawable.Orientation.LEFT_RIGHT,
+                intArrayOf(Theme.withAlpha(Theme.GOLD, 70), Theme.withAlpha(Theme.GOLD, 25))).apply {
+                cornerRadius = dp(20).toFloat(); setStroke(dp(1), GOLD)
+            }
+        }
+        val col = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL }
+        col.addView(text("Versiune nouă disponibilă", 15f, WHITE, MEDIUM))
+        col.addView(text("Durează câteva secunde", 12f, MUTED, LIGHT))
+        b.addView(col, LinearLayout.LayoutParams(0, -2, 1f))
+        b.addView(text("Instalează", 14f, Theme.BG_BOT, MEDIUM).apply {
+            setPadding(dp(16), dp(10), dp(16), dp(10))
+            background = GradientDrawable().apply { setColor(GOLD); cornerRadius = dp(18).toFloat() }
+        })
+        b.setOnClickListener {
+            AppUpdater.installIntent(this)?.let { i -> runCatching { startActivity(i) }.onFailure { toast("Nu am putut deschide instalarea") } }
+        }
+        root.addView(b, LinearLayout.LayoutParams(-1, -2).apply { topMargin = dp(8) })
+    }
+
+    private fun currentVersion(): Pair<Int, String> = runCatching {
+        val pi = packageManager.getPackageInfo(packageName, 0)
+        @Suppress("DEPRECATION") val code = if (Build.VERSION.SDK_INT >= 28) pi.longVersionCode.toInt() else pi.versionCode
+        code to (pi.versionName ?: "")
+    }.getOrDefault(0 to "")
+
+    /** Bannerul de jos: eliberează peștii mari — Hook te premiază. */
+    private fun releaseBanner(cfg: AppConfig) {
+        val b = row().apply {
+            setPadding(dp(18), dp(14), dp(18), dp(14))
+            background = glass(22)
+        }
+        b.addView(ImageView(this).apply {
+            setImageResource(R.drawable.hook_logo); adjustViewBounds = true
+            contentDescription = "Hook – Carp Baits by Genes"
+        }, LinearLayout.LayoutParams(dp(100), ViewGroup.LayoutParams.WRAP_CONTENT).apply { marginEnd = dp(14) })
+        val col = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL }
+        col.addView(text(cfg.releaseTitle, 14f, WHITE, MEDIUM))
+        col.addView(text(cfg.releaseSubtitle, 13f, GOLD, REGULAR).apply { setPadding(0, dp(2), 0, 0) })
+        col.addView(text("hookbaits.ro ›", 11f, MUTED, LIGHT).apply { setPadding(0, dp(3), 0, 0) })
+        b.addView(col, LinearLayout.LayoutParams(0, -2, 1f))
+        b.setOnClickListener {
+            runCatching {
+                startActivity(android.content.Intent(android.content.Intent.ACTION_VIEW, android.net.Uri.parse(HOOK_URL)))
+            }.onFailure { toast("Nu am putut deschide browserul") }
+        }
+        root.addView(b, LinearLayout.LayoutParams(-1, -2).apply { topMargin = dp(16) })
+    }
+
+    /** Taburi tip „pastilă”; se poate și glisa stânga/dreapta. */
+    private fun tabs() {
+        val names = listOf("Cota", "Vremea", "Locații")
+        val bar = row().apply {
+            setPadding(dp(4), dp(4), dp(4), dp(4))
+            background = GradientDrawable().apply { setColor(CARD); cornerRadius = dp(26).toFloat(); setStroke(dp(1), LINE) }
+        }
+        names.forEachIndexed { i, n ->
+            val sel = i == tab
+            val t = text(n, 15f, if (sel) Theme.BG_BOT else MUTED, if (sel) MEDIUM else REGULAR).apply {
+                gravity = Gravity.CENTER
+                setPadding(0, dp(9), 0, dp(9))
+                if (sel) background = GradientDrawable(GradientDrawable.Orientation.TOP_BOTTOM,
+                    intArrayOf(Theme.GOLD_LIGHT, GOLD)).apply { cornerRadius = dp(22).toFloat() }
+                setOnClickListener { tab = i; render() }
+            }
+            bar.addView(t, LinearLayout.LayoutParams(0, -2, 1f))
+        }
+        root.addView(bar, LinearLayout.LayoutParams(-1, -2).apply { topMargin = dp(12) })
+    }
+
+    // ---------- Tab: Cota ----------
+
+    private fun tabCota(s: Snapshot) {
+        val range = Ranges.get(this, s.station)
+        val gc = LinearLayout(this).apply {
+            orientation = LinearLayout.VERTICAL; setPadding(dp(10), dp(8), dp(10), dp(14))
+            background = glass(26)
+        }
+        gc.addView(GaugeView(this).apply { set(s.cota, range?.first, range?.second, s.station ?: "Dunărea") }, matchWrap())
+        // pastile: variație 24h · apă · presiune
+        val pills = row()
+        val v = s.variatie
+        pills.addView(pill("24 ore", if (v == null) "–" else "${Fmt.arrowCm(v)} ${Fmt.signedInt(v)} cm",
+            when { v == null -> WHITE; v > 0 -> Theme.BLUE; v < 0 -> Theme.ORANGE; else -> WHITE }), LinearLayout.LayoutParams(0, -2, 1f))
+        pills.addView(pill("Apa", "${Fmt.d1(s.waterTemp)}°C", WHITE), LinearLayout.LayoutParams(0, -2, 1f).apply { marginStart = dp(8) })
+        pills.addView(pill("Presiune", "${Fmt.d0(s.pressureNow)} hPa", WHITE, pressArrow(s.pressureTrendText)),
+            LinearLayout.LayoutParams(0, -2, 1f).apply { marginStart = dp(8) })
+        gc.addView(pills, LinearLayout.LayoutParams(-1, -2).apply { marginStart = dp(6); marginEnd = dp(6) })
+        s.pressureTrendText?.let { gc.addView(text("Presiunea: $it", 12f, MUTED, LIGHT).apply { gravity = Gravity.CENTER; setPadding(0, dp(8), 0, 0) }, matchWrap()) }
+        content.addView(gc, LinearLayout.LayoutParams(-1, -2).apply { topMargin = dp(14) })
+
+        // prognoza AFDJ pe 5 zile (azi + următoarele), cu valorile scrise
+        val pts = mutableListOf<Pair<String, Double?>>()
+        pts.add("Azi" to s.cota?.toDouble())
+        s.days.drop(1).take(5).forEach { d -> pts.add(Fmt.dayShort(d.date) to d.levelCm?.toDouble()) }
+        if (pts.drop(1).any { it.second != null }) card("Prognoză nivel AFDJ") { c ->
+            c.addView(LineChartView(this).apply {
+                labels = pts.map { it.first }
+                series = listOf(LineChartView.Series(pts.map { it.second }, GOLD, "", colorByToday = true))
+            }, matchWrap())
+            val last = pts.lastOrNull { it.second != null }?.second
+            val first = pts.first().second
+            val n = pts.count { it.second != null } - 1
+            if (last != null && first != null && n > 0) {
+                val diff = Math.round(last - first).toInt()
+                val (t, col) = when {
+                    diff >= 5 -> "în creștere (${Fmt.signedInt(diff)} cm)" to Theme.BLUE
+                    diff <= -5 -> "în scădere (${Fmt.signedInt(diff)} cm)" to Theme.ORANGE
+                    else -> "stabil" to WHITE
+                }
+                c.addView(row().apply {
+                    setPadding(0, dp(6), 0, 0)
+                    addView(text("Următoarele $n zile: ", 13f, MUTED, LIGHT))
+                    addView(text(t, 13f, col, MEDIUM))
+                })
+            }
+            c.addView(text("Sursa: AFDJ Galați, ${s.measuredDate ?: ""}", 11f, MUTED, LIGHT).apply { setPadding(0, dp(6), 0, 0) })
+        }
+
+        // pescuit crap
+        card("Condiții pescuit crap") { c ->
+            val sc = s.fishScore
+            val r = row()
+            r.addView(text(Fishing.label(sc).lowercase().replaceFirstChar { it.uppercase() }, 22f, WHITE, REGULAR), LinearLayout.LayoutParams(0, -2, 1f))
+            r.addView(text(sc?.let { "$it/100" } ?: "", 16f, Fishing.color(sc), MEDIUM))
+            c.addView(r, matchWrap())
+            c.addView(scoreBar(sc), LinearLayout.LayoutParams(-1, dp(6)).apply { topMargin = dp(8); bottomMargin = dp(8) })
+            s.fishReasons.forEach { reason ->
+                val good = reason.startsWith("+"); val bad = reason.startsWith("−")
+                val rr = row().apply { setPadding(0, dp(4), 0, dp(4)); gravity = Gravity.TOP }
+                rr.addView(View(this).apply {
+                    background = GradientDrawable().apply {
+                        shape = GradientDrawable.OVAL
+                        setColor(if (good) Theme.GREEN else if (bad) Theme.RED else MUTED)
+                    }
+                }, LinearLayout.LayoutParams(dp(6), dp(6)).apply { topMargin = dp(8); marginEnd = dp(10) })
+                rr.addView(text(reason.drop(2), 14f, WHITE, LIGHT), LinearLayout.LayoutParams(0, -2, 1f))
+                c.addView(rr, matchWrap())
+            }
+            c.addView(kv("Apa", s.turbidityText, valueColor = when (s.turbidityLevel) {
+                2 -> Theme.RED; 1 -> Color.parseColor("#FFCA28"); else -> WHITE }))
+        }
+
+        if (s.errors.isNotEmpty()) {
+            content.addView(text("Unele surse nu au răspuns: " + s.errors.joinToString("; "), 11f, MUTED, LIGHT).apply {
+                setPadding(0, dp(12), 0, 0)
+            })
+        }
+    }
+
+    private fun pressArrow(t: String?): String? {
+        val x = t?.lowercase() ?: return null
+        return when { "cre" in x || "urc" in x -> "▲"; "scad" in x || "scăd" in x || "coboar" in x -> "▼"; else -> "▬" }
+    }
+
+    // ---------- Tab: Vremea ----------
+
+    private fun tabWeather(s: Snapshot) {
+        val today = s.days.firstOrNull()
+        content.addView(WeatherSceneView(this).apply {
+            kind = WeatherSceneView.kindOf(s.conditionNow)
+            night = WeatherSceneView.isNight()
+            temp = "${Fmt.d0(s.airTemp)}°"
+            line1 = Fmt.condName(s.conditionNow)
+            line2 = "max ${Fmt.d0(today?.tMax)}° · min ${Fmt.d0(today?.tMin)}°"
+        }, LinearLayout.LayoutParams(-1, -2).apply { topMargin = dp(14) })
+
+        val pills = row()
+        pills.addView(pill("Vânt", "${Fmt.d0(s.windNow)} km/h ${Fmt.dir(s.windDirNow)}", WHITE), LinearLayout.LayoutParams(0, -2, 1f))
+        pills.addView(pill("Rafale", "${Fmt.d0(s.gustNow)} km/h", WHITE), LinearLayout.LayoutParams(0, -2, 1f).apply { marginStart = dp(8) })
+        pills.addView(pill("Presiune", "${Fmt.d0(s.pressureNow)} hPa", WHITE, pressArrow(s.pressureTrendText)),
+            LinearLayout.LayoutParams(0, -2, 1f).apply { marginStart = dp(8) })
+        content.addView(pills, LinearLayout.LayoutParams(-1, -2).apply { topMargin = dp(12) })
+
+        if (s.days.isEmpty()) {
+            content.addView(text("Prognoza nu e disponibilă acum. Apasă ↻.", 14f, MUTED, LIGHT).apply { setPadding(0, dp(20), 0, 0) })
+            return
+        }
+        val days = s.days.take(5)
+        card("Temperaturi 5 zile") { c ->
+            c.addView(LineChartView(this).apply {
+                labels = days.mapIndexed { i, d -> if (i == 0) "Azi" else Fmt.dayShort(d.date) }
+                series = listOf(
+                    LineChartView.Series(days.map { it.tMax }, GOLD, "°"),
+                    LineChartView.Series(days.map { it.tMin }, Theme.BLUE, "°")
+                )
+            }, matchWrap())
+            c.addView(text("Ploaie azi: ${Fmt.d1(today?.precip ?: 0.0)} mm", 13f, MUTED, LIGHT).apply { setPadding(0, dp(6), 0, 0) })
+        }
+        if (selDay >= s.days.size) selDay = 0
+
+        // Selectorul de zile (pastile translucide)
+        val chips = row().apply {
+            setPadding(dp(4), dp(4), dp(4), dp(4))
+            background = GradientDrawable().apply { setColor(CARD); cornerRadius = dp(24).toFloat() }
+        }
+        s.days.forEachIndexed { i, d ->
+            val sel = i == selDay
+            val col = LinearLayout(this).apply {
+                orientation = LinearLayout.VERTICAL; gravity = Gravity.CENTER_HORIZONTAL
+                setPadding(0, dp(8), 0, dp(8))
+                if (sel) background = GradientDrawable().apply {
+                    setColor(Color.parseColor("#30FFFFFF")); cornerRadius = dp(20).toFloat(); setStroke(dp(1), GOLD)
+                }
+                setOnClickListener { selDay = i; render() }
+            }
+            col.addView(text(if (i == 0) "Azi" else Fmt.dayShort(d.date), 13f, if (sel) WHITE else MUTED, if (sel) MEDIUM else REGULAR))
+            col.addView(text(Fmt.condEmoji(d.condition), 14f, WHITE, REGULAR))
+            col.addView(View(this).apply { background = GradientDrawable().apply { shape = GradientDrawable.OVAL; setColor(Fishing.color(d.fishScore)) } },
+                LinearLayout.LayoutParams(dp(7), dp(7)).apply { topMargin = dp(4) })
+            chips.addView(col, LinearLayout.LayoutParams(0, -2, 1f))
+        }
+        content.addView(chips, LinearLayout.LayoutParams(-1, -2).apply { topMargin = dp(14) })
+
+        // Detaliile zilei alese
+        val d = s.days[selDay]
+        card(if (selDay == 0) "Azi" else dayLong(d.date)) { c ->
+            val top = row()
+            top.addView(text(Fmt.condEmoji(d.condition), 34f, WHITE, REGULAR).apply { setPadding(0, 0, dp(12), 0) })
+            val t = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL }
+            t.addView(text(Fmt.condName(d.condition), 17f, WHITE, REGULAR))
+            t.addView(text("${Fmt.d0(d.tMax)}° / ${Fmt.d0(d.tMin)}°", 15f, MUTED, LIGHT))
+            top.addView(t, LinearLayout.LayoutParams(0, -2, 1f))
+            c.addView(top, matchWrap())
+            c.addView(text("Condiții pescuit crap", 12f, MUTED, LIGHT).apply { setPadding(0, dp(12), 0, dp(2)) })
+            c.addView(row().apply {
+                addView(text(Fishing.label(d.fishScore).lowercase().replaceFirstChar { it.uppercase() }, 17f, WHITE, REGULAR), LinearLayout.LayoutParams(0, -2, 1f))
+                addView(text(d.fishScore?.let { "$it/100" } ?: "", 14f, Fishing.color(d.fishScore), MEDIUM))
+            }, matchWrap())
+            c.addView(scoreBar(d.fishScore), LinearLayout.LayoutParams(-1, dp(5)).apply { topMargin = dp(6) })
+            c.addView(View(this).apply { setBackgroundColor(LINE) }, LinearLayout.LayoutParams(-1, 1).apply { topMargin = dp(12); bottomMargin = dp(6) })
+            c.addView(kv("Vânt maxim", "${Fmt.d0(d.windMax)} km/h"))
+            c.addView(kv("Bate dinspre", Fmt.dir(d.windDir)))
+            c.addView(kv("Rafale", "${Fmt.d0(d.gustMax)} km/h"))
+            c.addView(kv("Presiune", "${Fmt.d0(d.pressure)} hPa"))
+            c.addView(kv("Precipitații", "${Fmt.d1(d.precip ?: 0.0)} mm"))
+            c.addView(kv("Apă murdară", d.turbPct?.let { "${d.turbText} · $it%" } ?: "–",
+                valueColor = when { (d.turbPct ?: 0) >= 60 -> Theme.RED; (d.turbPct ?: 0) >= 30 -> Color.parseColor("#FFCA28"); else -> WHITE }))
+            c.addView(kv("Nivel Dunăre", (d.levelCm?.let { "$it cm " } ?: "") +
+                when (d.levelTrend) { 1 -> "▲ crește"; -1 -> "▼ scade"; 0 -> "▬ staționar"; else -> "–" }))
+            c.addView(text("Medie din ${d.sources} modele meteo · nivel: prognoza AFDJ", 11f, MUTED, LIGHT).apply { setPadding(0, dp(8), 0, 0) })
+        }
+        if (s.nowSources.isNotEmpty())
+            content.addView(text("Acum: ${s.nowSources.joinToString(", ")}", 11f, MUTED, LIGHT).apply { setPadding(dp(4), dp(10), 0, 0) })
+    }
+
+    private fun pill(label: String, value: String, color: Int, badge: String? = null) = LinearLayout(this).apply {
+        orientation = LinearLayout.VERTICAL; gravity = Gravity.CENTER
+        setPadding(dp(6), dp(9), dp(6), dp(9))
+        background = GradientDrawable().apply { setColor(Color.parseColor("#1FFFFFFF")); cornerRadius = dp(18).toFloat(); setStroke(dp(1), Theme.withAlpha(Theme.GOLD, 140)) }
+        addView(text(label.uppercase(), 10f, GOLD, MEDIUM).apply { letterSpacing = 0.08f; gravity = Gravity.CENTER })
+        addView(text((badge?.let { "$it " } ?: "") + value, 14f, color, REGULAR).apply { gravity = Gravity.CENTER; maxLines = 1; ellipsize = TextUtils.TruncateAt.END })
+    }
+
+    private fun scoreBar(sc: Int?) = FrameLayout(this).apply {
+        background = GradientDrawable().apply { setColor(LINE); cornerRadius = dp(3).toFloat() }
+        val f = ((sc ?: 0).coerceIn(0, 100)) / 100f
+        addView(View(this@MainActivity).apply {
+            background = GradientDrawable().apply { setColor(Fishing.color(sc)); cornerRadius = dp(3).toFloat() }
+        }, FrameLayout.LayoutParams(0, -1))
+        post { getChildAt(0).layoutParams = FrameLayout.LayoutParams((width * f).toInt(), -1); requestLayout() }
+    }
+
+    private fun glass(radius: Int) = GradientDrawable(GradientDrawable.Orientation.TOP_BOTTOM,
+        intArrayOf(Color.parseColor("#24FFFFFF"), Color.parseColor("#0CFFFFFF"))).apply {
+        cornerRadius = dp(radius).toFloat(); setStroke(dp(1), Theme.withAlpha(Theme.GOLD, 150))
+    }
+
+    // ---------- Tab: Locații ----------
+
+    private fun tabPlaces() {
+        val activeName = if (gpsMode) null else Places.activeName(this)
+        val saved = Repo.loadSaved(this)
+        card("Locația afișată la deschidere") { c ->
+            c.addView(placeRow("Locul unde sunt acum (GPS)", null, gpsMode, Repo.load(this).takeIf { gpsMode }) {
+                useGpsNow()
+            })
+            Places.load(this).forEach { sp ->
+                c.addView(View(this).apply { setBackgroundColor(LINE) }, LinearLayout.LayoutParams(-1, 1))
+                val snap = saved.firstOrNull { it.placeName == sp.name }
+                val v = placeRow(sp.name, sp, activeName == sp.name, snap) { gpsMode = false; Places.setActive(this, sp.name); refresh() }
+                v.setOnLongClickListener {
+                    AlertDialog.Builder(this).setTitle("Ștergi ${sp.name}?")
+                        .setPositiveButton("Șterge") { _, _ -> Places.remove(this, sp.name); render() }
+                        .setNegativeButton("Renunță", null).show()
+                    true
+                }
+                c.addView(v, matchWrap())
+            }
+            c.addView(text("Atinge un loc ca să-l faci principal (rămâne la redeschidere). GPS-ul e doar pentru acum. Ține apăsat ca să ștergi.", 11f, MUTED, LIGHT).apply {
+                setPadding(0, dp(10), 0, 0)
+            })
+        }
+        val r = row().apply { setPadding(0, dp(12), 0, 0) }
+        r.addView(outlineButton("Adaugă locul unde sunt") { saveCurrent() }, LinearLayout.LayoutParams(0, dp(54), 1f).apply { marginEnd = dp(6) })
+        r.addView(outlineButton("Adaugă loc din Deltă") { pickPreset() }, LinearLayout.LayoutParams(0, dp(54), 1f).apply { marginStart = dp(6) })
+        content.addView(r, matchWrap())
+    }
+
+    private fun placeRow(name: String, sp: SavedPlace?, active: Boolean, snap: Snapshot?, onClick: () -> Unit): LinearLayout {
+        val r = row().apply { setPadding(0, dp(12), 0, dp(12)); setOnClickListener { onClick() } }
+        r.addView(text(if (active) "●" else "○", 16f, if (active) GOLD else MUTED, REGULAR).apply { setPadding(0, 0, dp(12), 0) })
+        val mid = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL }
+        mid.addView(text(name, 15f, WHITE, if (active) MEDIUM else REGULAR))
+        if (snap != null) mid.addView(text("${Fmt.d0(snap.airTemp)}° · vânt ${Fmt.d0(snap.windNow)} ${Fmt.dir(snap.windDirNow)} · " +
+            "${snap.station ?: ""} ${snap.cota?.let { "$it cm" } ?: ""}", 12f, MUTED, LIGHT))
+        r.addView(mid, LinearLayout.LayoutParams(0, -2, 1f))
+        if (snap != null) r.addView(underlined(Fishing.label(snap.fishScore).lowercase(), Fishing.color(snap.fishScore), 12f, Gravity.END))
+        return r
+    }
+
+    // =================== Acțiuni ===================
+
+    private fun chooseLocation() {
+        val list = Places.load(this)
+        val items = (listOf("◉  Unde sunt acum (GPS)") + list.map { it.name } + listOf("+  Adaugă loc din Deltă…")).toTypedArray()
+        AlertDialog.Builder(this).setTitle("Alege locația")
+            .setItems(items) { _, i ->
+                when {
+                    i == 0 -> useGpsNow()
+                    i <= list.size -> { gpsMode = false; Places.setActive(this, list[i - 1].name); refresh() }
+                    else -> pickPreset()
+                }
+            }.show()
+    }
+
+    private fun useGpsNow() {
+        if (!LocationHelper.hasPermission(this)) {
+            requestPermissions(arrayOf(Manifest.permission.ACCESS_FINE_LOCATION, Manifest.permission.ACCESS_COARSE_LOCATION), 1)
+            return
+        }
+        gpsMode = true; tab = 0; refresh()
+    }
+
+    private fun saveCurrent() {
+        if (!LocationHelper.hasPermission(this)) { toast("Permite accesul la locație"); return }
+        toast("Caut locația GPS…")
+        thread {
+            val p = LocationHelper.best(this, true)
+            val name = if (p.gps) LocationHelper.placeName(this, p.lat, p.lon) ?: "Loc ${Fmt.d1(p.lat)}, ${Fmt.d1(p.lon)}" else null
+            runOnUiThread {
+                if (name == null) toast("Nu am găsit locația GPS. Pornește locația telefonului.")
+                else addPlace(SavedPlace(name, p.lat, p.lon))
+            }
+        }
+    }
+
+    private fun pickPreset() {
+        val items = Places.PRESETS.map { it.name }.toTypedArray()
+        AlertDialog.Builder(this).setTitle("Locuri din Deltă")
+            .setItems(items) { _, i -> addPlace(Places.PRESETS[i]) }.show()
+    }
+
+    /** Un loc adăugat devine imediat locația principală. */
+    private fun addPlace(p: SavedPlace) {
+        val exists = Places.load(this).any { it.name == p.name }
+        if (!exists && !Places.add(this, p)) { toast("Poți salva maximum ${Places.MAX} locații"); return }
+        gpsMode = false
+        Places.setActive(this, p.name)
+        toast("${p.name} este acum locația principală")
+        tab = 0
+        refresh()
+    }
+
+    // =================== Componente ===================
+
+    private fun card(title: String?, body: (LinearLayout) -> Unit) {
+        val c = LinearLayout(this).apply {
+            orientation = LinearLayout.VERTICAL
+            setPadding(dp(18), dp(14), dp(18), dp(14))
+            background = glass(22)
+        }
+        if (title != null) c.addView(text(title.uppercase(), 12f, GOLD, MEDIUM).apply { letterSpacing = 0.1f }.apply { setPadding(0, 0, 0, dp(8)) })
+        body(c)
+        content.addView(c, LinearLayout.LayoutParams(-1, -2).apply { topMargin = dp(14) })
+    }
+
+    private fun kv(k: String, v: String, valueColor: Int = WHITE): LinearLayout {
+        val r = row().apply { setPadding(0, dp(5), 0, dp(5)) }
+        r.addView(text(k, 14f, MUTED, LIGHT), LinearLayout.LayoutParams(0, -2, 1f))
+        r.addView(text(v, 14f, valueColor, REGULAR).apply { gravity = Gravity.END })
+        return r
+    }
+
+    /** Text cu o linie colorată dedesubt (verde / galben / roșu) — doar sublinierea e colorată. */
+    private fun underlined(t: String, color: Int, size: Float, gravity: Int = Gravity.CENTER_HORIZONTAL): LinearLayout {
+        val box = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL; this.gravity = gravity }
+        val tv = text(t, size, WHITE, REGULAR)
+        val wrap = FrameLayout(this)
+        val inner = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL }
+        inner.addView(tv)
+        inner.addView(View(this).apply { setBackgroundColor(color) },
+            LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, dp(if (size > 16) 3 else 2)).apply { topMargin = dp(2) })
+        wrap.addView(inner, FrameLayout.LayoutParams(ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT))
+        box.addView(wrap)
+        return box
+    }
+
+    private fun outlineButton(t: String, onClick: () -> Unit) = TextView(this).apply {
+        text = t; textSize = 13f * TEXT_SCALE; setTextColor(WHITE); typeface = REGULAR; gravity = Gravity.CENTER
+        background = GradientDrawable().apply { setColor(Color.TRANSPARENT); cornerRadius = dp(23).toFloat(); setStroke(dp(1), GOLD) }
+        setOnClickListener { onClick() }
+    }
+
+    /** Toate textele sunt mărite cu 20% pentru lizibilitate. */
+    private fun text(t: String, size: Float, color: Int, tf: Typeface) = TextView(this).apply {
+        text = t; textSize = size * TEXT_SCALE; setTextColor(color); typeface = tf
+    }
+
+    private fun row() = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL; gravity = Gravity.CENTER_VERTICAL }
+    private fun matchWrap() = LinearLayout.LayoutParams(-1, -2)
+    private fun dp(v: Int) = (v * resources.displayMetrics.density).toInt()
+    private fun toast(t: String) = Toast.makeText(this, t, Toast.LENGTH_LONG).show()
+
+    private fun dayLong(date: String): String {
+        val d = runCatching { java.time.LocalDate.parse(date) }.getOrNull() ?: return date
+        val names = listOf("Luni", "Marți", "Miercuri", "Joi", "Vineri", "Sâmbătă", "Duminică")
+        return "${names[d.dayOfWeek.value - 1]} ${d.dayOfMonth}.${"%02d".format(d.monthValue)}"
+    }
+}
