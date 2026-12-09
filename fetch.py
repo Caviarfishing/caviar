@@ -144,6 +144,19 @@ try:
              "Cetate": (44.10, 23.05), "Gruia": (44.27, 22.71), "Drobeta Turnu Severin": (44.63, 22.66), "Orsova": (44.72, 22.40),
              "Drencova": (44.67, 21.78), "Moldova Veche": (44.72, 21.63), "Bazias": (44.81, 21.38)}
     import datetime as _dt2
+    def sun_elev(lat, lon):
+        import math
+        n = _dt2.datetime.utcnow()
+        doy = n.timetuple().tm_yday
+        hr = n.hour + n.minute / 60.0
+        g = 2 * math.pi / 365 * (doy - 1 + (hr - 12) / 24)
+        decl = 0.006918 - 0.399912 * math.cos(g) + 0.070257 * math.sin(g) - 0.006758 * math.cos(2 * g) + 0.000907 * math.sin(2 * g)
+        eqt = 229.18 * (0.000075 + 0.001868 * math.cos(g) - 0.032077 * math.sin(g) - 0.014615 * math.cos(2 * g) - 0.040849 * math.sin(2 * g))
+        tst = hr * 60 + eqt + 4 * lon
+        ha = math.radians(tst / 4 - 180)
+        la = math.radians(lat)
+        ce = math.sin(la) * math.sin(decl) + math.cos(la) * math.cos(decl) * math.cos(ha)
+        return math.degrees(math.asin(max(-1, min(1, ce))))
     def yr(lat, lon):
         req = urllib.request.Request("https://api.met.no/weatherapi/locationforecast/2.0/compact?lat=%.2f&lon=%.2f" % (lat, lon),
                                      headers={"User-Agent": "CaviarWeather/1.0 github.com/Caviarfishing/caviar"})
@@ -192,7 +205,7 @@ try:
         return {"t": ri(det.get("air_temperature")), "ws": ri((det.get("wind_speed") or 0) * 3.6),
                 "wd": ri(det.get("wind_from_direction")), "p": ri(p0),
                 "pt": None if (p0 is None or p6 is None) else ri(p6 - p0),
-                "s": sym.split("_")[0], "nt": 1 if sym.endswith("_night") else 0, "r": round(rain, 1),
+                "s": sym.split("_")[0], "nt": 1 if sun_elev(lat, lon) < -1 else 0, "r": round(rain, 1),
                 "d": keys, "x": [ri(max(days[k])) for k in keys], "n": [ri(min(days[k])) for k in keys],
                 "w": [wday.get(k, k) for k in keys], "k": [max(kind((dsym.get(k) or ("", 0))[0]), 3 if drain.get(k, 0) >= 1 else 0) if kind((dsym.get(k) or ("", 0))[0]) < 3 else kind((dsym.get(k) or ("", 0))[0]) for k in keys],
                 "rr": [round(drain.get(k, 0), 1) for k in keys]}
