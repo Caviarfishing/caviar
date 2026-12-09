@@ -62,7 +62,7 @@ class MainActivity : Activity() {
                 if (e1 == null) return false
                 val dx = e2.x - e1.x; val dy = e2.y - e1.y
                 if (abs(dx) > dp(70) && abs(dx) > abs(dy) * 1.6f && abs(vx) > 600) {
-                    val nt = (tab + if (dx < 0) 1 else -1).coerceIn(0, 2)
+                    val nt = (tab + if (dx < 0) 1 else -1).coerceIn(0, 1)
                     if (nt != tab) { tab = nt; render(); scroll.scrollTo(0, 0) }
                     return true
                 }
@@ -156,8 +156,7 @@ class MainActivity : Activity() {
             content.addView(text("Se încarcă datele…", 15f, MUTED, LIGHT).apply { setPadding(0, dp(24), 0, 0) })
         } else when (tab) {
             0 -> tabCota(s)
-            1 -> tabWeather(s)
-            else -> tabPlaces()
+            else -> tabWeather(s)
         }
         if (cfg.announcement.isNotBlank()) content.addView(LinearLayout(this).apply {
             orientation = LinearLayout.VERTICAL; setPadding(dp(16), dp(12), dp(16), dp(12))
@@ -248,7 +247,7 @@ class MainActivity : Activity() {
 
     /** Taburi tip „pastilă”; se poate și glisa stânga/dreapta. */
     private fun tabs() {
-        val names = listOf("Cota", "Vremea", "Locații")
+        val names = listOf("Cota", "Vremea")
         val bar = row().apply {
             setPadding(dp(4), dp(4), dp(4), dp(4))
             background = GradientDrawable().apply { setColor(CARD); cornerRadius = dp(26).toFloat(); setStroke(dp(1), LINE) }
@@ -510,16 +509,38 @@ class MainActivity : Activity() {
 
     // =================== Acțiuni ===================
 
+    /** Meniul de locații (atinge numele locului sus): alege, adaugă sau șterge. */
     private fun chooseLocation() {
         val list = Places.load(this)
-        val items = (listOf("◉  Unde sunt acum (GPS)") + list.map { it.name } + listOf("+  Adaugă loc din Deltă…")).toTypedArray()
+        val active = if (gpsMode) null else Places.activeName(this)
+        val items = (listOf("◉  Unde sunt acum (GPS)") +
+            list.map { (if (it.name == active) "●  " else "○  ") + it.name } +
+            listOf("+  Salvează locul unde sunt", "+  Adaugă loc din Deltă…", "−  Șterge un loc salvat…")).toTypedArray()
         AlertDialog.Builder(this).setTitle("Alege locația")
             .setItems(items) { _, i ->
                 when {
                     i == 0 -> useGpsNow()
                     i <= list.size -> { gpsMode = false; Places.setActive(this, list[i - 1].name); refresh() }
-                    else -> pickPreset()
+                    i == list.size + 1 -> {
+                        if (!LocationHelper.hasPermission(this))
+                            requestPermissions(arrayOf(Manifest.permission.ACCESS_FINE_LOCATION, Manifest.permission.ACCESS_COARSE_LOCATION), 1)
+                        else saveCurrent()
+                    }
+                    i == list.size + 2 -> pickPreset()
+                    else -> deletePlace()
                 }
+            }.show()
+    }
+
+    private fun deletePlace() {
+        val list = Places.load(this)
+        if (list.isEmpty()) { toast("Nu ai locuri salvate"); return }
+        AlertDialog.Builder(this).setTitle("Ce loc ștergi?")
+            .setItems(list.map { it.name }.toTypedArray()) { _, i ->
+                val n = list[i].name
+                AlertDialog.Builder(this).setTitle("Ștergi $n?")
+                    .setPositiveButton("Șterge") { _, _ -> Places.remove(this, n); toast("$n a fost șters"); refresh() }
+                    .setNegativeButton("Renunță", null).show()
             }.show()
     }
 
