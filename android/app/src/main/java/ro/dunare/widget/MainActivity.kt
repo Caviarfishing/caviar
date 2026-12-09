@@ -135,6 +135,7 @@ class MainActivity : Activity() {
         thread {
             runCatching { Repo.refresh(this, gpsMode, gpsMode) }
             runCatching { Ranges.fetch(this) }
+            runCatching { Stats.ping(this) }
             DunareWidgetProvider.updateAll(this)
             runOnUiThread { busy = false; render() }
         }
