@@ -31,6 +31,7 @@ private val WHITE = Color.WHITE
 private val MUTED = Theme.MUTED
 private const val TEXT_SCALE = 1.15f
 private const val HOOK_URL = "https://hookbaits.ro"
+private const val WA_URL = "https://chat.whatsapp.com/KJRearbTLaSFnpuwhGlXqq"
 private val CARD = Color.parseColor("#14FFFFFF")
 private val LINE = Color.parseColor("#22FFFFFF")
 
@@ -222,25 +223,29 @@ class MainActivity : Activity() {
         code to (pi.versionName ?: "")
     }.getOrDefault(0 to "")
 
-    /** Bannerul de jos: eliberează peștii mari — Hook te premiază. */
-    private fun releaseBanner(cfg: AppConfig) {
+    /** Butonul de jos: intră în comunitatea pescarilor de Dunăre (grupul de WhatsApp). */
+    private fun releaseBanner(@Suppress("UNUSED_PARAMETER") cfg: AppConfig) {
         val b = row().apply {
-            setPadding(dp(18), dp(14), dp(18), dp(14))
-            background = glass(22)
+            setPadding(dp(14), dp(14), dp(18), dp(14))
+            background = GradientDrawable(GradientDrawable.Orientation.LEFT_RIGHT,
+                intArrayOf(Color.parseColor("#1FAF5A"), Color.parseColor("#0E7C66"))).apply {
+                cornerRadius = dp(26).toFloat(); setStroke(dp(1), GOLD)
+            }
+            elevation = dp(4).toFloat()
         }
         b.addView(ImageView(this).apply {
-            setImageResource(R.drawable.hook_logo); adjustViewBounds = true
-            contentDescription = "Hook – Carp Baits by Genes"
-        }, LinearLayout.LayoutParams(dp(100), ViewGroup.LayoutParams.WRAP_CONTENT).apply { marginEnd = dp(14) })
+            setImageResource(R.drawable.ic_chat); setPadding(dp(10), dp(10), dp(10), dp(10))
+            background = GradientDrawable().apply { shape = GradientDrawable.OVAL; setColor(Color.parseColor("#33FFFFFF")) }
+        }, LinearLayout.LayoutParams(dp(50), dp(50)).apply { marginEnd = dp(14) })
         val col = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL }
-        col.addView(text(cfg.releaseTitle, 14f, WHITE, MEDIUM))
-        col.addView(text(cfg.releaseSubtitle, 13f, GOLD, REGULAR).apply { setPadding(0, dp(2), 0, 0) })
-        col.addView(text("hookbaits.ro ›", 11f, MUTED, LIGHT).apply { setPadding(0, dp(3), 0, 0) })
+        col.addView(text("Intră în comunitatea pescarilor de Dunăre", 15f, WHITE, MEDIUM))
+        col.addView(text("Grup WhatsApp · cote, capturi, sfaturi", 12f, Color.parseColor("#D8F5E3"), LIGHT).apply { setPadding(0, dp(3), 0, 0) })
         b.addView(col, LinearLayout.LayoutParams(0, -2, 1f))
+        b.addView(text("›", 26f, WHITE, LIGHT).apply { setPadding(dp(8), 0, 0, 0) })
         b.setOnClickListener {
             runCatching {
-                startActivity(android.content.Intent(android.content.Intent.ACTION_VIEW, android.net.Uri.parse(HOOK_URL)))
-            }.onFailure { toast("Nu am putut deschide browserul") }
+                startActivity(android.content.Intent(android.content.Intent.ACTION_VIEW, android.net.Uri.parse(WA_URL)))
+            }.onFailure { toast("Nu am putut deschide WhatsApp") }
         }
         root.addView(b, LinearLayout.LayoutParams(-1, -2).apply { topMargin = dp(16) })
     }
