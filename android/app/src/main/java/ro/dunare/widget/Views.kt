@@ -474,3 +474,150 @@ class WeatherSceneView(ctx: Context) : View(ctx) {
         }
     }
 }
+
+// ============================================================================================
+// Mira hidrometrică: apa se ridică până la cotă, cota mare în stânga, valuri, raze și bule
+// ============================================================================================
+class MiraView(ctx: Context) : View(ctx) {
+    var cota: Int? = null
+    var station: String = ""
+    /** spațiul de jos ocupat de pastile (px) — mira se estompează deasupra lui */
+    var bottomPad = 0f
+    private val d = resources.displayMetrics.density
+    private var t = 0f
+    private var start = 0L
+    private val p = Paint(Paint.ANTI_ALIAS_FLAG)
+    private val path = Path()
+    private val RED = Color.rgb(196, 32, 38)
+    private val BLK = Color.rgb(22, 22, 24)
+
+    companion object { private var gStart = 0L; private var gCota: Int? = -99999 }
+
+    /** Animația de ridicare a apei pornește o singură dată pentru aceeași cotă (nu la fiecare reîmprospătare). */
+    fun set(c: Int?, st: String) {
+        if (c != gCota) { gCota = c; gStart = System.currentTimeMillis() }
+        start = gStart
+        cota = c; station = st; invalidate()
+    }
+
+    override fun onMeasure(wm: Int, hm: Int) = setMeasuredDimension(MeasureSpec.getSize(wm), (342 * d).toInt())
+
+    private fun easeOut(x: Float) = if (x <= 0f) 0f else if (x >= 1f) 1f else 1f - (1f - x) * (1f - x) * (1f - x)
+
+    override fun onDraw(c: Canvas) {
+        val w = width.toFloat(); val h = height.toFloat()
+        if (start == 0L) start = System.currentTimeMillis()
+        t = (System.currentTimeMillis() - start) / 1000f
+        val cv = cota ?: 0
+        // fundal
+        p.shader = LinearGradient(0f, 0f, 0f, h, Color.rgb(12, 28, 46), Color.rgb(5, 13, 22), Shader.TileMode.CLAMP)
+        c.drawRect(0f, 0f, w, h, p); p.shader = null
+        val wl = h * 0.59f
+        val px = h * 0.0073f            // px pe cm
+        fun y(cm: Float) = wl - (cm - cv) * px
+        // mira
+        val sx = w * 0.665f; val sw = w * 0.17f
+        val sBot = h - bottomPad - 6 * d
+        c.save(); c.clipRect(sx, 0f, sx + sw, sBot)
+        p.shader = LinearGradient(sx, 0f, sx + sw, 0f,
+            intArrayOf(Color.rgb(196, 193, 186), Color.rgb(244, 241, 232), Color.rgb(200, 197, 190)), floatArrayOf(0f, 0.5f, 1f), Shader.TileMode.CLAMP)
+        c.drawRect(sx, 0f, sx + sw, sBot, p); p.shader = null
+        val cLo = (((cv - (h - wl) / px) / 10).toInt() - 2) * 10
+        val cHi = (((cv + wl / px) / 10).toInt() + 2) * 10
+        val ew = sw / 2 - 8 * d
+        val txt = Paint(Paint.ANTI_ALIAS_FLAG).apply { typeface = Typeface.create("sans-serif", Typeface.BOLD); textSize = 14 * d }
+        var cm = cLo
+        while (cm <= cHi) {
+            val col = if (Math.floorMod(cm / 100, 2) == 1 && cm >= 0) RED else BLK
+            p.color = col
+            val side = Math.floorMod(cm / 10, 2)
+            val x0 = if (side == 0) sx + 6 * d else sx + sw / 2 + 2 * d
+            if (side == 0) c.drawRect(x0, y(cm + 5f), x0 + ew * 0.28f, y(cm.toFloat()), p)
+            else c.drawRect(x0 + ew * 0.72f, y(cm + 5f), x0 + ew, y(cm.toFloat()), p)
+            for (j in intArrayOf(0, 2, 4)) c.drawRect(x0, y(cm + j + 1f), x0 + ew, y(cm + j.toFloat()), p)
+            txt.color = col
+            val label = if (cm >= 0) "${cm / 10}" else "-${-cm / 10}"
+            val fx = if (side == 0) sx + sw / 2 + 6 * d else sx + 7 * d
+            c.drawText(label, fx, y(cm + 3f), txt)
+            p.color = Color.rgb(100, 100, 100); p.strokeWidth = 1f * d
+            for (k in 0 until 10) { val yy = y(cm + k.toFloat()); val l = if (k == 5) 8 * d else 4 * d; c.drawLine(sx + sw - l, yy, sx + sw, yy, p) }
+            cm += 10
+        }
+        c.restore()
+        // gradații în dreapta
+        val sc = Paint(Paint.ANTI_ALIAS_FLAG).apply { color = Color.rgb(200, 208, 216); textSize = 11 * d; typeface = Theme.REGULAR; strokeWidth = 1f * d }
+        cm = cLo
+        while (cm <= cHi) {
+            val yy = y(cm.toFloat())
+            if (yy > 26 * d && yy < sBot - 10 * d) {
+                c.drawLine(sx + sw + 4 * d, yy, sx + sw + 12 * d, yy, sc)
+                c.drawText("$cm", sx + sw + 16 * d, yy + 4 * d, sc)
+            }
+            cm += 10
+        }
+        // estompare sus
+        p.shader = LinearGradient(0f, 0f, 0f, 60 * d, Color.rgb(12, 28, 46), Color.argb(0, 12, 28, 46), Shader.TileMode.CLAMP)
+        c.drawRect(0f, 0f, w, 60 * d, p); p.shader = null
+        // apa
+        val rise = easeOut(t / 2.4f)
+        val lvl = (h + 10 * d) + (wl - (h + 10 * d)) * rise
+        fun surf(x: Float, k: Int) = lvl + k * 8 * d + 3.5f * d * sin(x / (95 * d) * 2 * PI.toFloat() + t * 2f + k * 1.3f) + 1.5f * d * sin(x / (36 * d) + t * 3.1f + k)
+        val cols = intArrayOf(Color.argb(105, 30, 84, 132), Color.argb(120, 20, 60, 100), Color.argb(150, 10, 34, 60), Color.argb(170, 6, 20, 38))
+        for (k in 0 until 4) {
+            path.reset(); path.moveTo(0f, h)
+            var x = 0f
+            while (x <= w + 4 * d) { path.lineTo(x, surf(x, k)); x += 3 * d }
+            path.lineTo(w, h); path.close()
+            p.color = cols[k]; c.drawPath(path, p)
+        }
+        // raze de lumină
+        for (i in 0 until 5) {
+            val x = ((i * 0.2f + 0.08f) * w + 20 * d * sin(t * 0.6f + i))
+            val top = surf(x, 0) + 6 * d
+            p.shader = LinearGradient(0f, top, 0f, h, Color.argb((30 + 12 * sin(t * 1.3f + i * 2)).toInt().coerceAtLeast(0), 120, 180, 230), Color.argb(0, 120, 180, 230), Shader.TileMode.CLAMP)
+            path.reset(); path.moveTo(x - 10 * d, top); path.lineTo(x + 10 * d, top); path.lineTo(x + 45 * d, h); path.lineTo(x - 15 * d, h); path.close()
+            c.drawPath(path, p)
+        }
+        p.shader = null
+        // bule
+        p.style = Paint.Style.STROKE; p.strokeWidth = 1f * d; p.color = Color.argb(120, 200, 225, 250)
+        for (i in 0 until 18) {
+            val sp = (20 + (i * 37) % 30) * d
+            val range = (h - lvl + 30 * d).coerceAtLeast(1f)
+            val yy = h - ((t * sp + i * 97 * d) % range)
+            if (yy < surf(0f, 0) + 10 * d) continue
+            val xx = ((i * 131 * d) % w) + 4 * d * sin(t * 2 + i)
+            c.drawCircle(xx, yy, (1 + i % 4) * d, p)
+        }
+        // sclipiri
+        p.strokeWidth = 1.2f * d; p.strokeCap = Paint.Cap.ROUND
+        for (i in 0 until 20) {
+            val xx = ((i * 53 * d + t * 15 * d * (if (i % 2 == 0) 1 else -1)) % w + w) % w
+            val yy = surf(xx, 0) + 3 * d + ((i * 29) % 35) * d
+            val a = (60 + 70 * sin(t * 3 + i)).toInt()
+            if (a > 0) { p.color = Color.argb(a, 190, 220, 250); c.drawLine(xx, yy, xx + (7 + (i % 3) * 5) * d, yy, p) }
+        }
+        // creasta aurie
+        p.color = Theme.GOLD_LIGHT; p.strokeWidth = 1.5f * d
+        path.reset(); var x = 0f
+        while (x <= w + 4 * d) { if (x == 0f) path.moveTo(x, surf(x, 0)) else path.lineTo(x, surf(x, 0)); x += 3 * d }
+        c.drawPath(path, p); p.style = Paint.Style.FILL
+        // cota mare
+        val shown = if (cota == null) "–" else Math.round(-10 + (cv + 10) * rise).toString()
+        val big = Paint(Paint.ANTI_ALIAS_FLAG).apply { color = Color.WHITE; typeface = Theme.THIN; textSize = 96 * d }
+        val ty = min(surf(0f, 0) - 14 * d, wl - 14 * d)
+        c.drawText(shown, 20 * d, ty, big)
+        val tw = big.measureText(shown)
+        val sm = Paint(Paint.ANTI_ALIAS_FLAG).apply { color = Theme.GOLD; typeface = Theme.LIGHT; textSize = 18 * d }
+        c.drawText("cm", 26 * d + tw, ty - 10 * d, sm)
+        sm.typeface = Theme.MEDIUM; sm.textSize = 11 * d; sm.letterSpacing = 0.08f
+        c.drawText("${station.uppercase()} · NIVELUL DUNĂRII", 22 * d, ty - 88 * d, sm)
+        // săgeata pe miră
+        if (rise > 0.98f) {
+            p.color = Theme.GOLD
+            path.reset(); path.moveTo(sx - 3 * d, wl); path.lineTo(sx - 13 * d, wl - 6 * d); path.lineTo(sx - 13 * d, wl + 6 * d); path.close()
+            c.drawPath(path, p)
+        }
+        if (isShown) postInvalidateOnAnimation()
+    }
+}

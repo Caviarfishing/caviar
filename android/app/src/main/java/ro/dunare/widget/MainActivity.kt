@@ -269,13 +269,11 @@ class MainActivity : Activity() {
     // ---------- Tab: Cota ----------
 
     private fun tabCota(s: Snapshot) {
-        val range = Ranges.get(this, s.station)
-        val gc = LinearLayout(this).apply {
-            orientation = LinearLayout.VERTICAL; setPadding(dp(10), dp(8), dp(10), dp(14))
-            background = glass(26)
+        // cardul cu mira: apa se ridică până la cotă; pastilele stau jos, peste apă
+        val gc = FrameLayout(this).apply {
+            background = glass(26); clipToOutline = true
         }
-        gc.addView(GaugeView(this).apply { set(s.cota, range?.first, range?.second, s.station ?: "Dunărea") }, matchWrap())
-        // pastile: variație 24h · apă · presiune
+        gc.addView(MiraView(this).apply { set(s.cota, s.station ?: "Dunărea"); bottomPad = dp(64).toFloat() }, FrameLayout.LayoutParams(-1, -2))
         val pills = row()
         val v = s.variatie
         pills.addView(pill("24 ore", if (v == null) "–" else "${Fmt.arrowCm(v)} ${Fmt.signedInt(v)} cm",
@@ -283,8 +281,7 @@ class MainActivity : Activity() {
         pills.addView(pill("Apa", "${Fmt.d1(s.waterTemp)}°C", WHITE), LinearLayout.LayoutParams(0, -2, 1f).apply { marginStart = dp(8) })
         pills.addView(pill("Presiune", "${Fmt.d0(s.pressureNow)} hPa", WHITE, pressArrow(s.pressureTrendText)),
             LinearLayout.LayoutParams(0, -2, 1f).apply { marginStart = dp(8) })
-        gc.addView(pills, LinearLayout.LayoutParams(-1, -2).apply { marginStart = dp(6); marginEnd = dp(6) })
-        s.pressureTrendText?.let { gc.addView(text("Presiunea: $it", 12f, MUTED, LIGHT).apply { gravity = Gravity.CENTER; setPadding(0, dp(8), 0, 0) }, matchWrap()) }
+        gc.addView(pills, FrameLayout.LayoutParams(-1, -2, Gravity.BOTTOM).apply { leftMargin = dp(10); rightMargin = dp(10); bottomMargin = dp(10) })
         content.addView(gc, LinearLayout.LayoutParams(-1, -2).apply { topMargin = dp(14) })
 
         // prognoza AFDJ pe 5 zile (azi + următoarele), cu valorile scrise
@@ -445,7 +442,7 @@ class MainActivity : Activity() {
     private fun pill(label: String, value: String, color: Int, badge: String? = null) = LinearLayout(this).apply {
         orientation = LinearLayout.VERTICAL; gravity = Gravity.CENTER
         setPadding(dp(6), dp(9), dp(6), dp(9))
-        background = GradientDrawable().apply { setColor(Color.parseColor("#1FFFFFFF")); cornerRadius = dp(18).toFloat(); setStroke(dp(1), Theme.withAlpha(Theme.GOLD, 140)) }
+        background = GradientDrawable().apply { setColor(Color.parseColor("#E0102032")); cornerRadius = dp(18).toFloat(); setStroke(dp(1), Theme.withAlpha(Theme.GOLD, 160)) }
         addView(text(label.uppercase(), 10f, GOLD, MEDIUM).apply { letterSpacing = 0.08f; gravity = Gravity.CENTER })
         addView(text((badge?.let { "$it " } ?: "") + value, 14f, color, REGULAR).apply { gravity = Gravity.CENTER; maxLines = 1; ellipsize = TextUtils.TruncateAt.END })
     }
