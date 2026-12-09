@@ -113,6 +113,7 @@ try:
         import datetime as _dt
         d0 = _dt.datetime.strptime(g["t"][:10], "%d/%m/%Y")
         g["z"] = [(d0 + _dt.timedelta(days=k)).strftime("%d.%m") for k in range(1, 6)]
+        g["zw"] = [["Lu", "Ma", "Mi", "Jo", "Vi", "Sa", "Du"][(d0 + _dt.timedelta(days=k)).weekday()] for k in range(1, 6)]
     except Exception:
         g["z"] = ["+%d" % k for k in range(1, 6)]
     # minim/maxim istoric per statie (pentru inelul de pe ceas), pastrat din versiunea publicata anterior
@@ -157,19 +158,44 @@ try:
             if t["time"] >= (_dt2.datetime.utcnow() + _dt2.timedelta(hours=6)).strftime("%Y-%m-%dT%H"):
                 p6 = t["data"]["instant"]["details"].get("air_pressure_at_sea_level"); break
         days = {}
+        wday = {}
+        dsym = {}
+        drain = {}
         for t in ts:
             loc = _dt2.datetime.strptime(t["time"][:19], "%Y-%m-%dT%H:%M:%S") + _dt2.timedelta(hours=2)
             k = loc.strftime("%d")
+            wday[k] = ["Lu", "Ma", "Mi", "Jo", "Vi", "Sa", "Du"][loc.weekday()]
+            n1 = t["data"].get("next_1_hours")
+            n6 = t["data"].get("next_6_hours")
+            if n1:
+                drain[k] = drain.get(k, 0) + ((n1.get("details") or {}).get("precipitation_amount") or 0)
+            elif n6 and t["time"][11:13] in ("00", "06", "12", "18"):
+                drain[k] = drain.get(k, 0) + ((n6.get("details") or {}).get("precipitation_amount") or 0)
+            sc = ((n6 or n1 or {}).get("summary") or {}).get("symbol_code")
+            if sc and (k not in dsym or 9 <= loc.hour <= 15):
+                if k not in dsym or abs(loc.hour - 12) < dsym[k][1]:
+                    dsym[k] = (sc, abs(loc.hour - 12))
             v = t["data"]["instant"]["details"].get("air_temperature")
             if v is None: continue
             days.setdefault(k, []).append(v)
         keys = list(days.keys())[:5]
+        def kind(sm):
+            sm = (sm or "").split("_")[0]
+            if "thunder" in sm: return 4
+            if "snow" in sm: return 5
+            if "rain" in sm or "sleet" in sm: return 3
+            if "fog" in sm: return 6
+            if sm == "cloudy": return 2
+            if sm == "partlycloudy": return 1
+            return 0
         rain = sum(((t["data"].get("next_1_hours") or {}).get("details") or {}).get("precipitation_amount", 0) for t in ts[:24])
         return {"t": ri(det.get("air_temperature")), "ws": ri((det.get("wind_speed") or 0) * 3.6),
                 "wd": ri(det.get("wind_from_direction")), "p": ri(p0),
                 "pt": None if (p0 is None or p6 is None) else ri(p6 - p0),
                 "s": sym.split("_")[0], "nt": 1 if sym.endswith("_night") else 0, "r": round(rain, 1),
-                "d": keys, "x": [ri(max(days[k])) for k in keys], "n": [ri(min(days[k])) for k in keys]}
+                "d": keys, "x": [ri(max(days[k])) for k in keys], "n": [ri(min(days[k])) for k in keys],
+                "w": [wday.get(k, k) for k in keys], "k": [max(kind((dsym.get(k) or ("", 0))[0]), 3 if drain.get(k, 0) >= 1 else 0) if kind((dsym.get(k) or ("", 0))[0]) < 3 else kind((dsym.get(k) or ("", 0))[0]) for k in keys],
+                "rr": [round(drain.get(k, 0), 1) for k in keys]}
     for x in g["s"]:
         c = COORD.get(x["n"])
         if not c: continue
