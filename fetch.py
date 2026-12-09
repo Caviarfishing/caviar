@@ -121,11 +121,20 @@ try:
         pr = {x.get("n"): x.get("r") for x in prev.get("s", []) if x.get("r")}
     except Exception:
         pr = {}
+    # cote istorice (cm): maxime din viiturile 2006/2010, minime din secetele 2003/2026
+    # (Prefectura Tulcea, ANAR, AFDJ); se extind automat daca apar valori noi
+    HIST = {"Sulina": (10, 155), "Tulcea": (-10, 439), "Isaccea": (5, 538), "Galati": (5, 677), "Braila": (-10, 709),
+            "Harsova": (-80, 729), "Cernavoda": (-110, 685), "Calarasi": (-135, 683), "Oltenita": (-140, 700),
+            "Giurgiu": (-145, 720), "Zimnicea": (-120, 720), "Turnu Magurele": (-110, 691), "Corabia": (-110, 665),
+            "Bechet": (-110, 735), "Calafat": (-120, 750)}
     for x in g["s"]:
         vals = [v for v in [x.get("c")] + list(x.get("f") or []) if isinstance(v, (int, float))]
         old_r = pr.get(x["n"]) or ([min(vals), max(vals)] if vals else None)
         if old_r and vals:
-            x["r"] = [int(min([old_r[0]] + vals)), int(max([old_r[1]] + vals))]
+            lo, hi = int(min([old_r[0]] + vals)), int(max([old_r[1]] + vals))
+            h = HIST.get(x["n"])
+            if h: lo, hi = min(lo, h[0]), max(hi, h[1])
+            x["r"] = [lo, hi]
     # vremea (yr.no / MET Norway) pentru fiecare statie: acum + min/max pe 5 zile
     COORD = {"Tulcea": (45.18, 28.80), "Sulina": (45.16, 29.65), "Isaccea": (45.27, 28.46), "Galati": (45.43, 28.05),
              "Braila": (45.27, 27.96), "Harsova": (44.68, 27.95), "Cernavoda": (44.34, 28.03), "Calarasi": (44.20, 27.33),
