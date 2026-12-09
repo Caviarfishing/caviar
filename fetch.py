@@ -115,6 +115,59 @@ try:
         g["z"] = [(d0 + _dt.timedelta(days=k)).strftime("%d.%m") for k in range(1, 6)]
     except Exception:
         g["z"] = ["+%d" % k for k in range(1, 6)]
+    # minim/maxim istoric per statie (pentru inelul de pe ceas), pastrat din versiunea publicata anterior
+    try:
+        prev = json.loads(get("https://caviarfishing.github.io/caviar/data/garmin.json"))
+        pr = {x.get("n"): x.get("r") for x in prev.get("s", []) if x.get("r")}
+    except Exception:
+        pr = {}
+    for x in g["s"]:
+        vals = [v for v in [x.get("c")] + list(x.get("f") or []) if isinstance(v, (int, float))]
+        old_r = pr.get(x["n"]) or ([min(vals), max(vals)] if vals else None)
+        if old_r and vals:
+            x["r"] = [int(min([old_r[0]] + vals)), int(max([old_r[1]] + vals))]
+    # vremea (yr.no / MET Norway) pentru fiecare statie: acum + min/max pe 5 zile
+    COORD = {"Tulcea": (45.18, 28.80), "Sulina": (45.16, 29.65), "Isaccea": (45.27, 28.46), "Galati": (45.43, 28.05),
+             "Braila": (45.27, 27.96), "Harsova": (44.68, 27.95), "Cernavoda": (44.34, 28.03), "Calarasi": (44.20, 27.33),
+             "Oltenita": (44.08, 26.64), "Giurgiu": (43.90, 25.97), "Zimnicea": (43.65, 25.37), "Turnu Magurele": (43.75, 24.87),
+             "Corabia": (43.77, 24.50), "Bechet": (43.78, 23.96), "Rast": (43.89, 23.29), "Calafat": (43.99, 22.93),
+             "Cetate": (44.10, 23.05), "Gruia": (44.27, 22.71), "Drobeta Turnu Severin": (44.63, 22.66), "Orsova": (44.72, 22.40),
+             "Drencova": (44.67, 21.78), "Moldova Veche": (44.72, 21.63), "Bazias": (44.81, 21.38)}
+    import datetime as _dt2
+    def yr(lat, lon):
+        req = urllib.request.Request("https://api.met.no/weatherapi/locationforecast/2.0/compact?lat=%.2f&lon=%.2f" % (lat, lon),
+                                     headers={"User-Agent": "CaviarWeather/1.0 github.com/Caviarfishing/caviar"})
+        with urllib.request.urlopen(req, timeout=30) as r:
+            ts = json.loads(r.read().decode())["properties"]["timeseries"]
+        now = ts[0]["data"]
+        det = now["instant"]["details"]
+        sym = ((now.get("next_1_hours") or now.get("next_6_hours") or {}).get("summary") or {}).get("symbol_code", "")
+        p0 = det.get("air_pressure_at_sea_level")
+        p6 = None
+        for t in ts[:8]:
+            if t["time"] >= (_dt2.datetime.utcnow() + _dt2.timedelta(hours=6)).strftime("%Y-%m-%dT%H"):
+                p6 = t["data"]["instant"]["details"].get("air_pressure_at_sea_level"); break
+        days = {}
+        for t in ts:
+            loc = _dt2.datetime.strptime(t["time"][:19], "%Y-%m-%dT%H:%M:%S") + _dt2.timedelta(hours=2)
+            k = loc.strftime("%d")
+            v = t["data"]["instant"]["details"].get("air_temperature")
+            if v is None: continue
+            days.setdefault(k, []).append(v)
+        keys = list(days.keys())[:5]
+        rain = sum(((t["data"].get("next_1_hours") or {}).get("details") or {}).get("precipitation_amount", 0) for t in ts[:24])
+        return {"t": ri(det.get("air_temperature")), "ws": ri((det.get("wind_speed") or 0) * 3.6),
+                "wd": ri(det.get("wind_from_direction")), "p": ri(p0),
+                "pt": None if (p0 is None or p6 is None) else ri(p6 - p0),
+                "s": sym.split("_")[0], "r": round(rain, 1),
+                "d": keys, "x": [ri(max(days[k])) for k in keys], "n": [ri(min(days[k])) for k in keys]}
+    for x in g["s"]:
+        c = COORD.get(x["n"])
+        if not c: continue
+        try:
+            x["m"] = yr(*c)
+        except Exception as e:
+            print("yr EROARE", x["n"], e)
     with open(os.path.join(OUT, "garmin.json"), "w", encoding="utf-8") as f:
         json.dump(g, f, ensure_ascii=True, separators=(",", ":"))
     print("garmin OK", len(g["s"]))
