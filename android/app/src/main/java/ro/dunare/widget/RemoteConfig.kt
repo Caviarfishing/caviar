@@ -17,7 +17,7 @@ data class AppConfig(
 )
 
 object RemoteConfig {
-    const val URL = "https://raw.githubusercontent.com/Caviarfishing/pescuim-in-delta/main/config.json"
+    const val URL = "https://raw.githubusercontent.com/Caviarfishing/caviar/main/config.json"
     const val APK_URL = "https://github.com/Caviarfishing/caviar/releases/download/android/CaviarWeather.apk"
     private const val PREFS = "config"
 
