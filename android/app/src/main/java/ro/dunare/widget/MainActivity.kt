@@ -123,6 +123,8 @@ class MainActivity : Activity() {
     override fun onResume() {
         super.onResume()
         if (BuildConfig.FLAVOR == "play") return
+        maybeShowActivated()
+        thread { if (runCatching { TesterCheck.check(this) }.getOrDefault(false)) runOnUiThread { maybeShowActivated() } }
         // la fiecare deschidere verificăm dacă a apărut o versiune nouă
         thread {
             val before = AppUpdater.pendingUpdateReady(this)
@@ -352,7 +354,7 @@ class MainActivity : Activity() {
     private fun maybeAskPlayHelp() {
         if (BuildConfig.FLAVOR == "play") return
         val p = helpPrefs()
-        if (p.getBoolean("done", false)) return
+        if (p.getBoolean("done", false) || p.getBoolean("sent", false)) return
         val opens = p.getInt("opens", 0) + 1
         p.edit().putInt("opens", opens).apply()
         val now = System.currentTimeMillis()
@@ -394,6 +396,42 @@ class MainActivity : Activity() {
         d.setContentView(box)
         d.window?.setBackgroundDrawable(android.graphics.drawable.ColorDrawable(Color.TRANSPARENT))
         d.window?.setLayout((resources.displayMetrics.widthPixels * 0.88f).toInt(), ViewGroup.LayoutParams.WRAP_CONTENT)
+        d.show()
+    }
+
+    /** Fereastra mare „Acum ești tester autorizat!” — apare după ce verificarea din oră în oră l-a adăugat în Google Play. */
+    private var activatedDialog: android.app.Dialog? = null
+    private fun maybeShowActivated() {
+        if (BuildConfig.FLAVOR == "play" || !helpPrefs().getBoolean("showActivated", false)) return
+        if (activatedDialog?.isShowing == true || isFinishing) return
+        val d = android.app.Dialog(this); activatedDialog = d
+        d.requestWindowFeature(android.view.Window.FEATURE_NO_TITLE)
+        val box = LinearLayout(this).apply {
+            orientation = LinearLayout.VERTICAL; setPadding(dp(24), dp(28), dp(24), dp(18))
+            background = GradientDrawable(GradientDrawable.Orientation.TOP_BOTTOM,
+                intArrayOf(Color.parseColor("#1B3554"), Color.parseColor("#0B1A2B"))).apply {
+                cornerRadius = dp(28).toFloat(); setStroke(dp(2), GOLD)
+            }
+        }
+        box.addView(text("🎉", 54f, WHITE, REGULAR).apply { gravity = Gravity.CENTER }, matchWrap())
+        box.addView(text("Acum ești tester autorizat!", 24f, WHITE, MEDIUM).apply { gravity = Gravity.CENTER; setPadding(0, dp(8), 0, 0) }, matchWrap())
+        box.addView(text("Te-am adăugat în lista de testeri Caviar Weather din Google Play. Mai e un singur pas: confirmă în Google Play.",
+            15f, Color.parseColor("#C9D6E3"), LIGHT).apply { gravity = Gravity.CENTER; setPadding(0, dp(10), 0, dp(20)) }, matchWrap())
+        box.addView(text("Apasă aici pentru confirmare", 17f, Theme.BG_BOT, MEDIUM).apply {
+            gravity = Gravity.CENTER; setPadding(0, dp(16), 0, dp(16))
+            background = GradientDrawable().apply { setColor(GOLD); cornerRadius = dp(24).toFloat() }
+            setOnClickListener {
+                helpPrefs().edit().putBoolean("showActivated", false).apply(); d.dismiss(); open(TEST_URL)
+            }
+        }, matchWrap())
+        box.addView(text("În Google Play apasă „Devino tester”, apoi instalează aplicația de acolo (Dezinstalează → Instalează).",
+            12.5f, MUTED, LIGHT).apply { gravity = Gravity.CENTER; setPadding(0, dp(12), 0, 0) }, matchWrap())
+        box.addView(text("Mai târziu", 14f, MUTED, REGULAR).apply {
+            gravity = Gravity.CENTER; setPadding(0, dp(12), 0, dp(4)); setOnClickListener { d.dismiss() }
+        }, matchWrap())
+        d.setContentView(box)
+        d.window?.setBackgroundDrawable(android.graphics.drawable.ColorDrawable(Color.TRANSPARENT))
+        d.window?.setLayout((resources.displayMetrics.widthPixels * 0.92f).toInt(), ViewGroup.LayoutParams.WRAP_CONTENT)
         d.show()
     }
 
@@ -464,7 +502,7 @@ class MainActivity : Activity() {
             addView(goldBtn(if (helpPrefs().getBoolean("sent", false)) "Trimisă ✓ (poți retrimite)" else "Trimite adresa") {
                 val m = et.text.toString().trim()
                 if (!android.util.Patterns.EMAIL_ADDRESS.matcher(m).matches()) { toast("Scrie o adresă de email corectă"); return@goldBtn }
-                helpPrefs().edit().putString("mail", m).apply()
+                helpPrefs().edit().putString("mail", m).putBoolean("activated", false).apply()
                 toast("Se trimite…")
                 thread {
                     val ok = runCatching {
@@ -475,13 +513,13 @@ class MainActivity : Activity() {
                         val code = c.responseCode; c.disconnect(); code in 200..399
                     }.getOrDefault(false)
                     runOnUiThread {
-                        if (ok) { helpPrefs().edit().putBoolean("sent", true).apply(); toast("Gata! Te adăugăm în cel mult o oră. Apoi treci la pasul 2."); render() }
+                        if (ok) { helpPrefs().edit().putBoolean("sent", true).apply(); toast("Gata! Primești o notificare când ești activat."); render() }
                         else toast("Nu s-a putut trimite. Verifică internetul și încearcă din nou.")
                     }
                 }
             }, LinearLayout.LayoutParams(-1, -2).apply { topMargin = dp(10) })
         }
-        step("2", "Devino tester", "Te adăugăm automat în cel mult o oră. Apoi deschide linkul și apasă „Devino tester”.") {
+        step("2", "Devino tester", "Te adăugăm automat. Când ești activat primești o notificare și o fereastră — apeși și confirmi în Google Play („Devino tester”).") {
             addView(goldBtn("Devino tester") { open(TEST_URL) }, matchWrap())
         }
         step("3", "Înlocuiește aplicația cu cea din Google Play",
