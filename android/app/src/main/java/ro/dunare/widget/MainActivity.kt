@@ -137,7 +137,6 @@ class MainActivity : Activity() {
             runCatching { Repo.refresh(this, gpsMode, gpsMode) }
             runCatching { Ranges.fetch(this) }
             runCatching { Stats.ping(this) }
-            DunareWidgetProvider.updateAll(this)
             runOnUiThread { busy = false; render() }
         }
     }
@@ -444,13 +443,12 @@ class MainActivity : Activity() {
             content.addView(text("Acum: ${s.nowSources.joinToString(", ")}", 11f, MUTED, LIGHT).apply { setPadding(dp(4), dp(10), 0, 0) })
     }
 
-    // pastila „Presiune”: atingere = comuta hPa / mmHg (salvat), apoi redeseneaza aplicatia si widgetul
+    // pastila „Presiune”: atingere = comuta hPa / mmHg (salvat), apoi redeseneaza aplicatia
     private fun pressPill(s: Snapshot) = pill("Presiune", Fmt.pres(s.pressureNow), WHITE, pressArrow(s.pressureTrendText)).apply {
         isClickable = true
         setOnClickListener {
             Fmt.togglePressure(this@MainActivity)
             render()
-            DunareWidgetProvider.updateAll(this@MainActivity)
         }
     }
 

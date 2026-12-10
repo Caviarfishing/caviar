@@ -1,11 +1,3 @@
 <resources>
     <string name="app_name">Caviar Weather</string>
-    <string name="widget_desc">Caviar Weather – pescuim în Delta Dunării: cota Dunării, vremea și condițiile pentru crap</string>
-    <string name="widget_desc_mic">Caviar Weather mic: cota Dunării cu mira</string>
-    <string name="widget_desc_mediu">Caviar Weather mediu: cota, mira, vremea și pescuitul</string>
-    <string name="widget_desc_lat">Caviar Weather lat: cota cu mira, vremea, vântul și pescuitul</string>
-    <string name="w_label_mic">Caviar Weather · mic</string>
-    <string name="w_label_mediu">Caviar Weather · mediu</string>
-    <string name="w_label_lat">Caviar Weather · lat</string>
-    <string name="w_label_mare">Caviar Weather · mare</string>
 </resources>
