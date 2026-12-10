@@ -20,7 +20,7 @@ class UpdateWorker(ctx: Context, params: WorkerParameters) : CoroutineWorker(ctx
         runCatching { Repo.refresh(applicationContext, inputData.getBoolean("fresh", false)) }
         runCatching { Ranges.fetch(applicationContext) }
         DunareWidgetProvider.updateAll(applicationContext)
-        runCatching { AppUpdater.checkHourly(applicationContext) }
+        if (BuildConfig.FLAVOR != "play") runCatching { AppUpdater.checkHourly(applicationContext) }
         Result.success()
     }
 
