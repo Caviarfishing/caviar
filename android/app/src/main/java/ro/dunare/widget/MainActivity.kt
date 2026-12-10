@@ -109,7 +109,6 @@ class MainActivity : Activity() {
 
     override fun onResume() {
         super.onResume()
-        if (BuildConfig.FLAVOR == "play") return
         // la fiecare deschidere verificăm dacă a apărut o versiune nouă (cel mult o dată la 10 minute)
         thread {
             val before = AppUpdater.pendingUpdateReady(this)
@@ -120,7 +119,7 @@ class MainActivity : Activity() {
 
     override fun onRequestPermissionsResult(code: Int, perms: Array<out String>, res: IntArray) {
         super.onRequestPermissionsResult(code, perms, res)
-        if (code == 1 && BuildConfig.FLAVOR != "play" && res.any { it == PackageManager.PERMISSION_GRANTED } &&
+        if (code == 1 && res.any { it == PackageManager.PERMISSION_GRANTED } &&
             Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q &&
             checkSelfPermission(Manifest.permission.ACCESS_BACKGROUND_LOCATION) != PackageManager.PERMISSION_GRANTED
         ) {
@@ -138,6 +137,7 @@ class MainActivity : Activity() {
             runCatching { Repo.refresh(this, gpsMode, gpsMode) }
             runCatching { Ranges.fetch(this) }
             runCatching { Stats.ping(this) }
+            DunareWidgetProvider.updateAll(this)
             runOnUiThread { busy = false; render() }
         }
     }
@@ -197,7 +197,7 @@ class MainActivity : Activity() {
 
     /** Mesaj în aplicație când e descărcată o versiune nouă — o singură atingere pentru instalare. */
     private fun updateBanner() {
-        if (BuildConfig.FLAVOR == "play" || !AppUpdater.pendingUpdateReady(this)) return
+        if (!AppUpdater.pendingUpdateReady(this)) return
         val b = row().apply {
             setPadding(dp(16), dp(12), dp(12), dp(12))
             background = GradientDrawable(GradientDrawable.Orientation.LEFT_RIGHT,
@@ -444,12 +444,13 @@ class MainActivity : Activity() {
             content.addView(text("Acum: ${s.nowSources.joinToString(", ")}", 11f, MUTED, LIGHT).apply { setPadding(dp(4), dp(10), 0, 0) })
     }
 
-    // pastila „Presiune”: atingere = comuta hPa / mmHg (salvat), apoi redeseneaza aplicatia
+    // pastila „Presiune”: atingere = comuta hPa / mmHg (salvat), apoi redeseneaza aplicatia si widgetul
     private fun pressPill(s: Snapshot) = pill("Presiune", Fmt.pres(s.pressureNow), WHITE, pressArrow(s.pressureTrendText)).apply {
         isClickable = true
         setOnClickListener {
             Fmt.togglePressure(this@MainActivity)
             render()
+            DunareWidgetProvider.updateAll(this@MainActivity)
         }
     }
 

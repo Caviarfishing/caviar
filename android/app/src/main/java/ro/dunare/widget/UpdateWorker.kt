@@ -19,7 +19,8 @@ class UpdateWorker(ctx: Context, params: WorkerParameters) : CoroutineWorker(ctx
     override suspend fun doWork(): Result = withContext(Dispatchers.IO) {
         runCatching { Repo.refresh(applicationContext, inputData.getBoolean("fresh", false)) }
         runCatching { Ranges.fetch(applicationContext) }
-        if (BuildConfig.FLAVOR != "play") runCatching { AppUpdater.checkHourly(applicationContext) }
+        DunareWidgetProvider.updateAll(applicationContext)
+        runCatching { AppUpdater.checkHourly(applicationContext) }
         Result.success()
     }
 

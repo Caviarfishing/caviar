@@ -5,23 +5,14 @@ plugins {
 
 android {
     namespace = "ro.dunare.widget"
-    compileSdk = 36
+    compileSdk = 35
 
     defaultConfig {
         applicationId = "ro.dunare.widget"
         minSdk = 26
-        targetSdk = 36
-        versionCode = 29
-        versionName = "3.6.0"
-    }
-
-    buildFeatures { buildConfig = true }
-
-    // direct = APK de pe site (actualizare automata din aplicatie); play = Google Play (fara auto-update, fara localizare in fundal)
-    flavorDimensions += "dist"
-    productFlavors {
-        create("direct") { dimension = "dist" }
-        create("play") { dimension = "dist" }
+        targetSdk = 35
+        versionCode = 30
+        versionName = "3.7.0"
     }
 
     signingConfigs {
