@@ -55,7 +55,6 @@ object Places {
         SavedPlace("Moldova Veche", 44.72, 21.63),
         SavedPlace("Baziaș", 44.81, 21.38)
     )
-    )
 
     fun load(ctx: Context): List<SavedPlace> {
         val s = ctx.getSharedPreferences(PREFS, Context.MODE_PRIVATE).getString("list", null) ?: return emptyList()
