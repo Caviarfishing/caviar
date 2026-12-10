@@ -34,7 +34,7 @@ private const val HOOK_URL = "https://hookbaits.ro"
 private const val WA_URL = "https://chat.whatsapp.com/KJRearbTLaSFnpuwhGlXqq"
 private const val TEST_URL = "https://play.google.com/apps/testing/ro.dunare.widget"
 private const val PLAY_URL = "https://play.google.com/store/apps/details?id=ro.dunare.widget"
-private const val TEST_MAIL = "caviarbaits@gmail.com"
+private const val FORM_URL = "https://docs.google.com/forms/d/e/1FAIpQLSfDHfxVfPLW37T5xGHIJRx-H7B-vuchaFwA7X3j0UMr4dspWQ/formResponse"
 private val CARD = Color.parseColor("#14FFFFFF")
 private val LINE = Color.parseColor("#22FFFFFF")
 
@@ -461,19 +461,27 @@ class MainActivity : Activity() {
                 background = GradientDrawable().apply { setColor(Color.parseColor("#22000000")); cornerRadius = dp(16).toFloat(); setStroke(dp(1), LINE) }
             }
             addView(et, matchWrap())
-            addView(goldBtn("Trimite adresa") {
+            addView(goldBtn(if (helpPrefs().getBoolean("sent", false)) "Trimisă ✓ (poți retrimite)" else "Trimite adresa") {
                 val m = et.text.toString().trim()
                 if (!android.util.Patterns.EMAIL_ADDRESS.matcher(m).matches()) { toast("Scrie o adresă de email corectă"); return@goldBtn }
                 helpPrefs().edit().putString("mail", m).apply()
-                val body = "Vreau să fiu tester pentru Caviar Weather.\nAdresa mea Google: $m"
-                val i = android.content.Intent(android.content.Intent.ACTION_SENDTO, android.net.Uri.parse("mailto:"))
-                    .putExtra(android.content.Intent.EXTRA_EMAIL, arrayOf(TEST_MAIL))
-                    .putExtra(android.content.Intent.EXTRA_SUBJECT, "Tester Caviar Weather: $m")
-                    .putExtra(android.content.Intent.EXTRA_TEXT, body)
-                runCatching { startActivity(i) }.onFailure { toast("Trimite adresa pe email la $TEST_MAIL") }
+                toast("Se trimite…")
+                thread {
+                    val ok = runCatching {
+                        val c = java.net.URL(FORM_URL).openConnection() as java.net.HttpURLConnection
+                        c.requestMethod = "POST"; c.doOutput = true; c.connectTimeout = 15000; c.readTimeout = 15000
+                        c.setRequestProperty("Content-Type", "application/x-www-form-urlencoded")
+                        c.outputStream.use { it.write(("entry.798304290=" + java.net.URLEncoder.encode(m, "UTF-8")).toByteArray()) }
+                        val code = c.responseCode; c.disconnect(); code in 200..399
+                    }.getOrDefault(false)
+                    runOnUiThread {
+                        if (ok) { helpPrefs().edit().putBoolean("sent", true).apply(); toast("Gata! Te adăugăm în cel mult o oră. Apoi treci la pasul 2."); render() }
+                        else toast("Nu s-a putut trimite. Verifică internetul și încearcă din nou.")
+                    }
+                }
             }, LinearLayout.LayoutParams(-1, -2).apply { topMargin = dp(10) })
         }
-        step("2", "Devino tester", "După ce te adăugăm (în câteva ore), deschide linkul și apasă „Devino tester”.") {
+        step("2", "Devino tester", "Te adăugăm automat în cel mult o oră. Apoi deschide linkul și apasă „Devino tester”.") {
             addView(goldBtn("Devino tester") { open(TEST_URL) }, matchWrap())
         }
         step("3", "Înlocuiește aplicația cu cea din Google Play",
