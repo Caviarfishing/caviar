@@ -11,8 +11,8 @@ android {
         applicationId = "ro.dunare.widget"
         minSdk = 26
         targetSdk = 35
-        versionCode = 31
-        versionName = "3.8.0"
+        versionCode = 32
+        versionName = "3.8.1"
     }
 
     signingConfigs {

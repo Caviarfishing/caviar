@@ -130,15 +130,23 @@ class MainActivity : Activity() {
         refresh()
     }
 
+    /** Dacă se alege alt loc cât timp se încarcă datele, reîncărcăm imediat după (altfel alegerea se vedea abia la refresh). */
+    private var again = false
+    /** Numele locului ales, afișat imediat sus, până sosesc datele lui. */
+    private var choosing: String? = null
+
     private fun refresh() {
-        if (busy) return
-        busy = true; render()
+        if (busy) { again = true; render(); return }
+        busy = true; again = false; render()
         thread {
             runCatching { Repo.refresh(this, gpsMode, gpsMode) }
             runCatching { Ranges.fetch(this) }
             runCatching { Stats.ping(this) }
             DunareWidgetProvider.updateAll(this)
-            runOnUiThread { busy = false; render() }
+            runOnUiThread {
+                busy = false
+                if (again) refresh() else { choosing = null; render() }
+            }
         }
     }
 
@@ -181,7 +189,7 @@ class MainActivity : Activity() {
         }, LinearLayout.LayoutParams(dp(54), dp(54)))
         val mid = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL; setPadding(dp(12), 0, dp(8), 0) }
         mid.addView(text("CAVIAR WEATHER", 12f, GOLD, MEDIUM).apply { letterSpacing = 0.15f })
-        mid.addView(text((if (gpsMode) "◉ " else "") + (s?.placeName ?: "Locație") + "  ▾", 18f, WHITE, REGULAR).apply {
+        mid.addView(text((if (gpsMode) "◉ " else "") + (choosing ?: s?.placeName ?: "Locație") + "  ▾", 18f, WHITE, REGULAR).apply {
             maxLines = 1; ellipsize = TextUtils.TruncateAt.END
         })
         mid.addView(text(if (s != null) "actualizat ${Fmt.dateTime(s.updatedAt)}" else "se încarcă…", 11f, MUTED, LIGHT))
@@ -562,7 +570,7 @@ class MainActivity : Activity() {
             requestPermissions(arrayOf(Manifest.permission.ACCESS_FINE_LOCATION, Manifest.permission.ACCESS_COARSE_LOCATION), 1)
             return
         }
-        gpsMode = true; tab = 0; refresh()
+        gpsMode = true; choosing = "Unde sunt acum"; tab = 0; refresh()
     }
 
     private fun saveCurrent() {
@@ -591,7 +599,7 @@ class MainActivity : Activity() {
                 d.dismiss()
                 when {
                     i == 0 -> useGpsNow()
-                    i <= places.size -> { gpsMode = false; Places.setActive(this, places[i - 1].name); tab = 0; refresh() }
+                    i <= places.size -> { gpsMode = false; Places.setActive(this, places[i - 1].name); choosing = places[i - 1].name; tab = 0; refresh() }
                     else -> chooseLocation()
                 }
             }
