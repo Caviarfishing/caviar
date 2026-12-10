@@ -32,6 +32,9 @@ private val MUTED = Theme.MUTED
 private const val TEXT_SCALE = 1.15f
 private const val HOOK_URL = "https://hookbaits.ro"
 private const val WA_URL = "https://chat.whatsapp.com/KJRearbTLaSFnpuwhGlXqq"
+private const val TEST_URL = "https://play.google.com/apps/testing/ro.dunare.widget"
+private const val PLAY_URL = "https://play.google.com/store/apps/details?id=ro.dunare.widget"
+private const val TEST_MAIL = "caviarbaits@gmail.com"
 private val CARD = Color.parseColor("#14FFFFFF")
 private val LINE = Color.parseColor("#22FFFFFF")
 
@@ -47,6 +50,8 @@ class MainActivity : Activity() {
     private var tab = 0
     /** true = afișăm pagina „Prietenii noștri” */
     private var friends = false
+    /** true = afișăm pagina „Ajută-ne să ajungem în Google Play” (doar varianta cu link) */
+    private var playHelp = false
     private var selDay = 0
     private var busy = false
     /** Vizualizare temporară după GPS; la redeschidere aplicația revine la locația principală (standard Tulcea). */
@@ -102,10 +107,11 @@ class MainActivity : Activity() {
         // butonul „Înapoi” al telefonului închide pagina Prietenii noștri (Android 13+)
         if (Build.VERSION.SDK_INT >= 33) onBackInvokedDispatcher.registerOnBackInvokedCallback(
             android.window.OnBackInvokedDispatcher.PRIORITY_DEFAULT) {
-            if (friends) { friends = false; render(); scroll.scrollTo(0, 0) } else finish()
+            if (friends || playHelp) { friends = false; playHelp = false; render(); scroll.scrollTo(0, 0) } else finish()
         }
         render()
         UpdateWorker.schedule(this)
+        maybeAskPlayHelp()
 
         Places.ensureDefault(this)
         if (Build.VERSION.SDK_INT >= 33 &&
@@ -145,7 +151,7 @@ class MainActivity : Activity() {
 
     @Deprecated("Deprecated in Java")
     override fun onBackPressed() {
-        if (friends) { friends = false; render(); scroll.scrollTo(0, 0) } else super.onBackPressed()
+        if (friends || playHelp) { friends = false; playHelp = false; render(); scroll.scrollTo(0, 0) } else super.onBackPressed()
     }
 
     private fun refresh() {
@@ -171,6 +177,7 @@ class MainActivity : Activity() {
         Fishing.veryGood = cfg.veryGood; Fishing.good = cfg.good
         root.removeAllViews()
         if (friends) { friendsPage(); return }
+        if (playHelp) { playHelpPage(); return }
         val s = Repo.load(this)
         topBar(s)
         updateBanner()
@@ -188,6 +195,7 @@ class MainActivity : Activity() {
             background = glass(18)
             addView(text(cfg.announcement, 14f, WHITE, REGULAR))
         }, 0, LinearLayout.LayoutParams(-1, -2).apply { topMargin = dp(14) })
+        playHelpButton()
         releaseBanner(cfg)
         val (_, name) = currentVersion()
         root.addView(text("Caviar Weather $name", 11f, MUTED, LIGHT).apply { gravity = Gravity.CENTER; setPadding(0, dp(14), 0, 0) }, matchWrap())
@@ -334,6 +342,146 @@ class MainActivity : Activity() {
         wa.addView(wc, LinearLayout.LayoutParams(0, -2, 1f))
         wa.addView(text("›", 22f, WHITE, LIGHT))
         root.addView(wa, matchWrap())
+    }
+
+    // =================== Ajută-ne să ajungem în Google Play (doar varianta cu link) ===================
+
+    private fun helpPrefs() = getSharedPreferences("playhelp", MODE_PRIVATE)
+
+    /** Fereastra „Îți este utilă?” — doar în varianta cu link; de la a doua deschidere, apoi cel mult o dată la 3 zile. */
+    private fun maybeAskPlayHelp() {
+        if (BuildConfig.FLAVOR == "play") return
+        val p = helpPrefs()
+        if (p.getBoolean("done", false)) return
+        val opens = p.getInt("opens", 0) + 1
+        p.edit().putInt("opens", opens).apply()
+        val now = System.currentTimeMillis()
+        if (opens < 2 || now - p.getLong("last", 0L) < 3L * 24 * 3600 * 1000) return
+        p.edit().putLong("last", now).apply()
+        root.postDelayed({ if (!isFinishing) showPlayHelpDialog() }, 1500)
+    }
+
+    private fun showPlayHelpDialog() {
+        val d = android.app.Dialog(this)
+        d.requestWindowFeature(android.view.Window.FEATURE_NO_TITLE)
+        val box = LinearLayout(this).apply {
+            orientation = LinearLayout.VERTICAL; setPadding(dp(22), dp(22), dp(22), dp(16))
+            background = GradientDrawable(GradientDrawable.Orientation.TOP_BOTTOM,
+                intArrayOf(Color.parseColor("#1B3554"), Color.parseColor("#0B1A2B"))).apply {
+                cornerRadius = dp(26).toFloat(); setStroke(dp(1), GOLD)
+            }
+        }
+        box.addView(ImageView(this).apply {
+            setImageResource(R.drawable.logo)
+            background = GradientDrawable().apply { shape = GradientDrawable.OVAL; setStroke(dp(2), GOLD) }
+            setPadding(dp(2), dp(2), dp(2), dp(2))
+        }, LinearLayout.LayoutParams(dp(64), dp(64)).apply { gravity = Gravity.CENTER_HORIZONTAL })
+        box.addView(text("Îți este utilă aplicația?", 20f, WHITE, MEDIUM).apply { gravity = Gravity.CENTER; setPadding(0, dp(12), 0, 0) }, matchWrap())
+        box.addView(text("Ajută-ne să o activăm în Google Play! Avem nevoie de testeri timp de 14 zile. Durează un minut.",
+            14f, Color.parseColor("#C9D6E3"), LIGHT).apply { gravity = Gravity.CENTER; setPadding(0, dp(8), 0, dp(16)) }, matchWrap())
+        box.addView(text("Vreau să ajut", 16f, Theme.BG_BOT, MEDIUM).apply {
+            gravity = Gravity.CENTER; setPadding(0, dp(13), 0, dp(13))
+            background = GradientDrawable().apply { setColor(GOLD); cornerRadius = dp(22).toFloat() }
+            setOnClickListener { d.dismiss(); playHelp = true; render(); scroll.scrollTo(0, 0) }
+        }, matchWrap())
+        val r = row().apply { gravity = Gravity.CENTER; setPadding(0, dp(10), 0, 0) }
+        r.addView(text("Mai târziu", 14f, MUTED, REGULAR).apply { setPadding(dp(14), dp(8), dp(14), dp(8)); setOnClickListener { d.dismiss() } })
+        r.addView(text("Nu mai arăta", 14f, MUTED, REGULAR).apply {
+            setPadding(dp(14), dp(8), dp(14), dp(8))
+            setOnClickListener { helpPrefs().edit().putBoolean("done", true).apply(); d.dismiss() }
+        })
+        box.addView(r, matchWrap())
+        d.setContentView(box)
+        d.window?.setBackgroundDrawable(android.graphics.drawable.ColorDrawable(Color.TRANSPARENT))
+        d.window?.setLayout((resources.displayMetrics.widthPixels * 0.88f).toInt(), ViewGroup.LayoutParams.WRAP_CONTENT)
+        d.show()
+    }
+
+    /** Butonul de jos (doar varianta cu link): „Ajută-ne să ajungem în Google Play”. */
+    private fun playHelpButton() {
+        if (BuildConfig.FLAVOR == "play") return
+        val b = row().apply {
+            setPadding(dp(14), dp(14), dp(18), dp(14))
+            background = GradientDrawable(GradientDrawable.Orientation.LEFT_RIGHT,
+                intArrayOf(Theme.withAlpha(Theme.GOLD, 70), Theme.withAlpha(Theme.GOLD, 22))).apply {
+                cornerRadius = dp(26).toFloat(); setStroke(dp(1), GOLD)
+            }
+            elevation = dp(4).toFloat()
+        }
+        b.addView(text("▶", 20f, GOLD, REGULAR).apply {
+            gravity = Gravity.CENTER
+            background = GradientDrawable().apply { shape = GradientDrawable.OVAL; setColor(Color.parseColor("#2EC9A04B")) }
+        }, LinearLayout.LayoutParams(dp(50), dp(50)).apply { marginEnd = dp(14) })
+        val col = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL }
+        col.addView(text("Ajută-ne să ajungem în Google Play", 16f, WHITE, MEDIUM))
+        col.addView(text("Devino tester · durează un minut", 12f, Color.parseColor("#C9D6E3"), LIGHT).apply { setPadding(0, dp(3), 0, 0) })
+        b.addView(col, LinearLayout.LayoutParams(0, -2, 1f))
+        b.addView(text("›", 26f, GOLD, LIGHT).apply { setPadding(dp(8), 0, 0, 0) })
+        b.setOnClickListener { playHelp = true; render(); scroll.scrollTo(0, 0) }
+        root.addView(b, LinearLayout.LayoutParams(-1, -2).apply { topMargin = dp(16) })
+    }
+
+    /** Pagina cu pașii: adresa Gmail → devino tester → instalează din Google Play. */
+    private fun playHelpPage() {
+        root.addView(text("‹ Înapoi", 16f, GOLD, REGULAR).apply {
+            setPadding(0, dp(8), dp(20), dp(8)); setOnClickListener { playHelp = false; render(); scroll.scrollTo(0, 0) }
+        })
+        root.addView(text("Ajută-ne să ajungem în Google Play", 22f, WHITE, REGULAR).apply { setPadding(0, dp(6), 0, 0) })
+        root.addView(text("Caviar Weather are nevoie de testeri timp de 14 zile ca să apară în Google Play pentru toți pescarii. Mulțumim!",
+            13.5f, Color.parseColor("#C9D6E3"), LIGHT).apply { setPadding(0, dp(6), 0, dp(4)) })
+        fun step(n: String, title: String, sub: String, body: LinearLayout.() -> Unit) {
+            val box = LinearLayout(this).apply {
+                orientation = LinearLayout.VERTICAL; setPadding(dp(16), dp(14), dp(16), dp(14))
+                background = GradientDrawable(GradientDrawable.Orientation.TOP_BOTTOM,
+                    intArrayOf(Color.parseColor("#1AFFFFFF"), Color.parseColor("#0AFFFFFF"))).apply {
+                    cornerRadius = dp(22).toFloat(); setStroke(dp(1), Theme.withAlpha(Theme.GOLD, 140))
+                }
+            }
+            val r = row()
+            r.addView(text(n, 16f, Theme.BG_BOT, MEDIUM).apply {
+                gravity = Gravity.CENTER; background = GradientDrawable().apply { shape = GradientDrawable.OVAL; setColor(GOLD) }
+            }, LinearLayout.LayoutParams(dp(32), dp(32)).apply { marginEnd = dp(12) })
+            r.addView(text(title, 16f, WHITE, MEDIUM), LinearLayout.LayoutParams(0, -2, 1f))
+            box.addView(r, matchWrap())
+            box.addView(text(sub, 13f, MUTED, LIGHT).apply { setPadding(0, dp(8), 0, dp(10)) })
+            box.body()
+            root.addView(box, LinearLayout.LayoutParams(-1, -2).apply { topMargin = dp(14) })
+        }
+        fun goldBtn(t: String, onClick: () -> Unit) = text(t, 15f, Theme.BG_BOT, MEDIUM).apply {
+            gravity = Gravity.CENTER; setPadding(0, dp(12), 0, dp(12))
+            background = GradientDrawable().apply { setColor(GOLD); cornerRadius = dp(20).toFloat() }
+            setOnClickListener { onClick() }
+        }
+        step("1", "Trimite-ne adresa ta de Gmail", "Contul Google cu care intri în Play Store pe telefonul tău.") {
+            val et = android.widget.EditText(this@MainActivity).apply {
+                hint = "adresa@gmail.com"; setHintTextColor(MUTED); setTextColor(WHITE); textSize = 16f
+                inputType = android.text.InputType.TYPE_CLASS_TEXT or android.text.InputType.TYPE_TEXT_VARIATION_EMAIL_ADDRESS
+                setText(helpPrefs().getString("mail", "")); isSingleLine = true
+                setPadding(dp(14), dp(12), dp(14), dp(12))
+                background = GradientDrawable().apply { setColor(Color.parseColor("#22000000")); cornerRadius = dp(16).toFloat(); setStroke(dp(1), LINE) }
+            }
+            addView(et, matchWrap())
+            addView(goldBtn("Trimite adresa") {
+                val m = et.text.toString().trim()
+                if (!android.util.Patterns.EMAIL_ADDRESS.matcher(m).matches()) { toast("Scrie o adresă de email corectă"); return@goldBtn }
+                helpPrefs().edit().putString("mail", m).apply()
+                val body = "Vreau să fiu tester pentru Caviar Weather.\nAdresa mea Google: $m"
+                val i = android.content.Intent(android.content.Intent.ACTION_SENDTO, android.net.Uri.parse("mailto:"))
+                    .putExtra(android.content.Intent.EXTRA_EMAIL, arrayOf(TEST_MAIL))
+                    .putExtra(android.content.Intent.EXTRA_SUBJECT, "Tester Caviar Weather: $m")
+                    .putExtra(android.content.Intent.EXTRA_TEXT, body)
+                runCatching { startActivity(i) }.onFailure { toast("Trimite adresa pe email la $TEST_MAIL") }
+            }, LinearLayout.LayoutParams(-1, -2).apply { topMargin = dp(10) })
+        }
+        step("2", "Devino tester", "După ce te adăugăm (în câteva ore), deschide linkul și apasă „Devino tester”.") {
+            addView(goldBtn("Devino tester") { open(TEST_URL) }, matchWrap())
+        }
+        step("3", "Instalează din Google Play", "Dezinstalează întâi varianta aceasta (locurile salvate trebuie puse din nou), apoi instaleaz-o din Play Store.") {
+            addView(goldBtn("Deschide Google Play") { open(PLAY_URL) }, matchWrap())
+        }
+        step("4", "Păstreaz-o 14 zile", "Deschide aplicația din când în când. Nu ieși din program în aceste 14 zile.") {}
+        root.addView(text("Mulțumim că ne ajuți! 🎣", 14f, GOLD, REGULAR).apply { gravity = Gravity.CENTER; setPadding(0, dp(18), 0, 0) }, matchWrap())
+        helpPrefs().edit().putBoolean("done", true).apply()
     }
 
     private fun open(url: String) {
