@@ -52,7 +52,7 @@ jobs:
           awk -v p="$P" '{ if ($0 ~ /@@PRODUCTS@@/) print p; else print }' manifest.xml.in > manifest.xml
           mkdir -p ../out
           monkeyc -e -f monkey.jungle -o ../out/CotaDunarii.iq -y ../key.der -w -r
-          for id in $(grep -E "^(fenix8|fenix7|fr265|fr965|venu3|epix2)" ../ok.txt); do monkeyc -d $id -f monkey.jungle -o ../out/CotaDunarii-$id.prg -y ../key.der -w -r || true; done
+          for id in $(grep -E "^(fenix8|fenix7|fr265|fr965|venu3|epix2|instinct3solar45mm)" ../ok.txt); do monkeyc -d $id -f monkey.jungle -o ../out/CotaDunarii-$id.prg -y ../key.der -w -r || true; done
           sed 's/fb3b3f7a6e764328baecfa9076a545ad/b8a978230c3e47f9845721ed9c953626/' manifest.xml > manifest.pub && mv manifest.pub manifest.xml
           monkeyc -e -f monkey.jungle -o ../out/CotaDunarii-public.iq -y ../key.der -w -r
           cp ../ok.txt ../out/ceasuri-compatibile.txt
