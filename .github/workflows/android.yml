@@ -34,9 +34,11 @@ jobs:
           CW_KEY_PASS: caviar
         run: |
           cd android
-          gradle --no-daemon assembleRelease
-          mkdir -p ../out
-          cp app/build/outputs/apk/release/app-release.apk ../out/CaviarWeather.apk
+          gradle --no-daemon assembleDirectRelease bundlePlayRelease
+          mkdir -p ../out ../out-play
+          cp app/build/outputs/apk/direct/release/app-direct-release.apk ../out/CaviarWeather.apk
+          cp app/build/outputs/bundle/playRelease/app-play-release.aab ../out-play/CaviarWeather-play.aab
+          ls -la ../out-play
           grep -o 'versionCode = [0-9]*' app/build.gradle.kts | grep -o '[0-9]*' > ../out/version.txt
           cat ../out/version.txt; ls -la ../out
           $ANDROID_HOME/build-tools/$(ls $ANDROID_HOME/build-tools | sort -V | tail -1)/apksigner verify --print-certs ../out/CaviarWeather.apk | head -3
@@ -48,3 +50,9 @@ jobs:
           tag_name: android
           name: Caviar Weather - Android
           files: out/*
+      - name: Fisierul pentru Google Play (AAB) in Release "play" (nu ajunge la utilizatori)
+        uses: softprops/action-gh-release@v2
+        with:
+          tag_name: play
+          name: Caviar Weather - Google Play (AAB)
+          files: out-play/*

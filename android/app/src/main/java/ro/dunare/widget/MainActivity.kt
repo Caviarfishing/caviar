@@ -109,6 +109,7 @@ class MainActivity : Activity() {
 
     override fun onResume() {
         super.onResume()
+        if (BuildConfig.FLAVOR == "play") return
         // la fiecare deschidere verificăm dacă a apărut o versiune nouă (cel mult o dată la 10 minute)
         thread {
             val before = AppUpdater.pendingUpdateReady(this)
@@ -119,7 +120,7 @@ class MainActivity : Activity() {
 
     override fun onRequestPermissionsResult(code: Int, perms: Array<out String>, res: IntArray) {
         super.onRequestPermissionsResult(code, perms, res)
-        if (code == 1 && res.any { it == PackageManager.PERMISSION_GRANTED } &&
+        if (code == 1 && BuildConfig.FLAVOR != "play" && res.any { it == PackageManager.PERMISSION_GRANTED } &&
             Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q &&
             checkSelfPermission(Manifest.permission.ACCESS_BACKGROUND_LOCATION) != PackageManager.PERMISSION_GRANTED
         ) {
@@ -196,7 +197,7 @@ class MainActivity : Activity() {
 
     /** Mesaj în aplicație când e descărcată o versiune nouă — o singură atingere pentru instalare. */
     private fun updateBanner() {
-        if (!AppUpdater.pendingUpdateReady(this)) return
+        if (BuildConfig.FLAVOR == "play" || !AppUpdater.pendingUpdateReady(this)) return
         val b = row().apply {
             setPadding(dp(16), dp(12), dp(12), dp(12))
             background = GradientDrawable(GradientDrawable.Orientation.LEFT_RIGHT,
