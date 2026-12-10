@@ -28,6 +28,14 @@ jobs:
               print(f)
           PY
           grep -o '"subscreen"[^}]*}' $D/*.json | head
+      - name: Fisiere ceas
+        run: |
+          mkdir -p shots
+          D=/root/.Garmin/ConnectIQ/Devices/instinct3solar45mm
+          tar czf shots/instinct3solar45mm.tgz -C /root/.Garmin/ConnectIQ/Devices instinct3solar45mm
+          ls /root/.Garmin/ConnectIQ/ ; ls /root/.Garmin/ConnectIQ/Fonts 2>/dev/null | grep -i -E "006B388800_0000_GARMIN_(41|30|32)|ROBOTO_(15|18|20|23)" | head
+          for f in FNT_006B388800_0000_GARMIN_41 FNT_006B388800_0000_GARMIN_30 FNT_006B388800_0000_GARMIN_32 FNT_006B388800_CDPG_ROBOTO_15M FNT_006B388800_CDPG_ROBOTO_18M FNT_006B388800_CDPG_ROBOTO_20M FNT_006B388800_CDPG_ROBOTO_23B; do find /root/.Garmin -name "$f*" -exec cp {} shots/ \; ; done
+          ls -la shots
       - name: Build + capturi
         env:
           KEY_B64: ${{ secrets.GARMIN_KEY_B64 }}
