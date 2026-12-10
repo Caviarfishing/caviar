@@ -45,6 +45,8 @@ class MainActivity : Activity() {
     private lateinit var content: LinearLayout
     private lateinit var scroll: ScrollView
     private var tab = 0
+    /** true = afișăm pagina „Prietenii noștri” */
+    private var friends = false
     private var selDay = 0
     private var busy = false
     /** Vizualizare temporară după GPS; la redeschidere aplicația revine la locația principală (standard Tulcea). */
@@ -97,6 +99,11 @@ class MainActivity : Activity() {
             insets
         }
 
+        // butonul „Înapoi” al telefonului închide pagina Prietenii noștri (Android 13+)
+        if (Build.VERSION.SDK_INT >= 33) onBackInvokedDispatcher.registerOnBackInvokedCallback(
+            android.window.OnBackInvokedDispatcher.PRIORITY_DEFAULT) {
+            if (friends) { friends = false; render(); scroll.scrollTo(0, 0) } else finish()
+        }
         render()
         UpdateWorker.schedule(this)
 
@@ -136,6 +143,11 @@ class MainActivity : Activity() {
     /** Numele locului ales, afișat imediat sus, până sosesc datele lui. */
     private var choosing: String? = null
 
+    @Deprecated("Deprecated in Java")
+    override fun onBackPressed() {
+        if (friends) { friends = false; render(); scroll.scrollTo(0, 0) } else super.onBackPressed()
+    }
+
     private fun refresh() {
         if (busy) { again = true; render(); return }
         busy = true; again = false; render()
@@ -158,6 +170,7 @@ class MainActivity : Activity() {
         GOLD = cfg.gold
         Fishing.veryGood = cfg.veryGood; Fishing.good = cfg.good
         root.removeAllViews()
+        if (friends) { friendsPage(); return }
         val s = Repo.load(this)
         topBar(s)
         updateBanner()
@@ -234,31 +247,97 @@ class MainActivity : Activity() {
         code to (pi.versionName ?: "")
     }.getOrDefault(0 to "")
 
-    /** Butonul de jos: intră în comunitatea pescarilor de Dunăre (grupul de WhatsApp). */
+    /** Butonul de jos: „Prietenii noștri” — deschide pagina cu prietenii și comunitatea. */
     private fun releaseBanner(@Suppress("UNUSED_PARAMETER") cfg: AppConfig) {
         val b = row().apply {
             setPadding(dp(14), dp(14), dp(18), dp(14))
             background = GradientDrawable(GradientDrawable.Orientation.LEFT_RIGHT,
-                intArrayOf(Color.parseColor("#1FAF5A"), Color.parseColor("#0E7C66"))).apply {
+                intArrayOf(Color.parseColor("#1B3554"), Color.parseColor("#0F2236"))).apply {
                 cornerRadius = dp(26).toFloat(); setStroke(dp(1), GOLD)
             }
             elevation = dp(4).toFloat()
         }
-        b.addView(ImageView(this).apply {
-            setImageResource(R.drawable.ic_chat); setPadding(dp(10), dp(10), dp(10), dp(10))
-            background = GradientDrawable().apply { shape = GradientDrawable.OVAL; setColor(Color.parseColor("#33FFFFFF")) }
+        b.addView(text("🤝", 22f, WHITE, REGULAR).apply {
+            gravity = Gravity.CENTER
+            background = GradientDrawable().apply { shape = GradientDrawable.OVAL; setColor(Color.parseColor("#2EC9A04B")) }
         }, LinearLayout.LayoutParams(dp(50), dp(50)).apply { marginEnd = dp(14) })
         val col = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL }
-        col.addView(text("Intră în comunitatea pescarilor de Dunăre", 15f, WHITE, MEDIUM))
-        col.addView(text("Grup WhatsApp · cote, capturi, sfaturi", 12f, Color.parseColor("#D8F5E3"), LIGHT).apply { setPadding(0, dp(3), 0, 0) })
+        col.addView(text("Prietenii noștri", 16f, WHITE, MEDIUM))
+        col.addView(text("Momeli, pescuit, cazare și comunitatea pescarilor", 12f, Color.parseColor("#C9D6E3"), LIGHT).apply { setPadding(0, dp(3), 0, 0) })
         b.addView(col, LinearLayout.LayoutParams(0, -2, 1f))
-        b.addView(text("›", 26f, WHITE, LIGHT).apply { setPadding(dp(8), 0, 0, 0) })
-        b.setOnClickListener {
-            runCatching {
-                startActivity(android.content.Intent(android.content.Intent.ACTION_VIEW, android.net.Uri.parse(WA_URL)))
-            }.onFailure { toast("Nu am putut deschide WhatsApp") }
-        }
+        b.addView(text("›", 26f, GOLD, LIGHT).apply { setPadding(dp(8), 0, 0, 0) })
+        b.setOnClickListener { friends = true; render(); scroll.scrollTo(0, 0) }
         root.addView(b, LinearLayout.LayoutParams(-1, -2).apply { topMargin = dp(16) })
+    }
+
+    private data class Friend(val img: Int, val name: String, val sub: String, val url: String)
+
+    /** Pagina „Prietenii noștri”: liste compacte, cu sigla, numele și linkul fiecăruia. */
+    private fun friendsPage() {
+        root.addView(text("‹ Înapoi", 16f, GOLD, REGULAR).apply {
+            setPadding(0, dp(8), dp(20), dp(8)); setOnClickListener { friends = false; render(); scroll.scrollTo(0, 0) }
+        })
+        root.addView(text("Prietenii noștri", 24f, WHITE, REGULAR).apply { setPadding(0, dp(6), 0, 0) })
+        root.addView(text("Recomandați de Caviar Fishing", 13f, MUTED, LIGHT))
+        fun section(title: String, items: List<Friend>) {
+            root.addView(text(title, 12f, GOLD, MEDIUM).apply { letterSpacing = 0.15f; setPadding(0, dp(18), 0, dp(8)) })
+            val box = LinearLayout(this).apply {
+                orientation = LinearLayout.VERTICAL
+                background = GradientDrawable(GradientDrawable.Orientation.TOP_BOTTOM,
+                    intArrayOf(Color.parseColor("#1AFFFFFF"), Color.parseColor("#0AFFFFFF"))).apply {
+                    cornerRadius = dp(22).toFloat(); setStroke(dp(1), Theme.withAlpha(Theme.GOLD, 140))
+                }
+            }
+            items.forEachIndexed { i, f ->
+                if (i > 0) box.addView(View(this).apply { setBackgroundColor(Color.parseColor("#14FFFFFF")) }, LinearLayout.LayoutParams(-1, 1))
+                val r = row().apply { setPadding(dp(10), dp(10), dp(14), dp(10)); setOnClickListener { open(f.url) } }
+                r.addView(ImageView(this).apply {
+                    setImageResource(f.img); scaleType = ImageView.ScaleType.CENTER_CROP
+                    background = GradientDrawable().apply { cornerRadius = dp(10).toFloat(); setStroke(dp(1), Theme.withAlpha(Theme.GOLD, 90)) }
+                    clipToOutline = true
+                }, LinearLayout.LayoutParams(dp(72), dp(48)).apply { marginEnd = dp(12) })
+                val c = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL }
+                c.addView(text(f.name, 16f, WHITE, MEDIUM).apply { maxLines = 1; ellipsize = TextUtils.TruncateAt.END })
+                c.addView(text(f.sub, 12.5f, MUTED, LIGHT).apply { setPadding(0, dp(2), 0, 0); maxLines = 1; ellipsize = TextUtils.TruncateAt.END })
+                r.addView(c, LinearLayout.LayoutParams(0, -2, 1f))
+                r.addView(text("›", 22f, GOLD, LIGHT))
+                box.addView(r, matchWrap())
+            }
+            root.addView(box, matchWrap())
+        }
+        section("CAVIAR FISHING", listOf(
+            Friend(R.drawable.p_caviar, "Caviar Fishing", "Urmărește-ne pe TikTok", "https://www.tiktok.com/@caviar_fishing")
+        ))
+        section("MOMELI ȘI PESCUIT", listOf(
+            Friend(R.drawable.p_hook, "Hook", "Carp Baits by Genes", "https://hookbaits.ro/"),
+            Friend(R.drawable.p_baltacul, "Baltacul", "Canal YouTube", "https://youtube.com/@baltacul"),
+            Friend(R.drawable.p_soare, "Soare", "Delta Force Carp Fishing", "https://www.tiktok.com/@pescuitpebune")
+        ))
+        section("CAZARE ÎN DELTĂ", listOf(
+            Friend(R.drawable.p_timona, "Pensiunea Timona", "Cazare în Delta Dunării", "https://www.turistinfo.ro/u/43097")
+        ))
+        root.addView(text("COMUNITATE", 12f, GOLD, MEDIUM).apply { letterSpacing = 0.15f; setPadding(0, dp(18), 0, dp(8)) })
+        val wa = row().apply {
+            setPadding(dp(10), dp(10), dp(16), dp(10))
+            background = GradientDrawable(GradientDrawable.Orientation.LEFT_RIGHT,
+                intArrayOf(Color.parseColor("#1FAF5A"), Color.parseColor("#0E7C66"))).apply { cornerRadius = dp(20).toFloat(); setStroke(dp(1), GOLD) }
+            setOnClickListener { open(WA_URL) }
+        }
+        wa.addView(ImageView(this).apply {
+            setImageResource(R.drawable.ic_chat); setPadding(dp(11), dp(11), dp(11), dp(11))
+            background = GradientDrawable().apply { shape = GradientDrawable.OVAL; setColor(Color.parseColor("#33FFFFFF")) }
+        }, LinearLayout.LayoutParams(dp(48), dp(48)).apply { marginEnd = dp(12) })
+        val wc = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL }
+        wc.addView(text("Comunitatea pescarilor", 16f, WHITE, MEDIUM))
+        wc.addView(text("Grup WhatsApp · Dunăre", 12.5f, Color.parseColor("#D8F5E3"), LIGHT))
+        wa.addView(wc, LinearLayout.LayoutParams(0, -2, 1f))
+        wa.addView(text("›", 22f, WHITE, LIGHT))
+        root.addView(wa, matchWrap())
+    }
+
+    private fun open(url: String) {
+        runCatching { startActivity(android.content.Intent(android.content.Intent.ACTION_VIEW, android.net.Uri.parse(url))) }
+            .onFailure { toast("Nu am putut deschide linkul") }
     }
 
     /** Taburi tip „pastilă”; se poate și glisa stânga/dreapta. */
