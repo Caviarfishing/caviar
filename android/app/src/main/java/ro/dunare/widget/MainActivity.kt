@@ -109,10 +109,10 @@ class MainActivity : Activity() {
 
     override fun onResume() {
         super.onResume()
-        // la fiecare deschidere verificăm dacă a apărut o versiune nouă (cel mult o dată la 10 minute)
+        // la fiecare deschidere verificăm dacă a apărut o versiune nouă
         thread {
             val before = AppUpdater.pendingUpdateReady(this)
-            runCatching { AppUpdater.check(this, 10 * 60_000L) }
+            runCatching { AppUpdater.check(this, 0L) }
             if (!before && AppUpdater.pendingUpdateReady(this)) runOnUiThread { render() }
         }
     }
