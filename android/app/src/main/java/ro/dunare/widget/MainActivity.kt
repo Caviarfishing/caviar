@@ -52,6 +52,7 @@ class MainActivity : Activity() {
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
+        Fmt.loadUnits(this)
         window.statusBarColor = Theme.BG_TOP
         window.navigationBarColor = Theme.BG_BOT
 
@@ -285,8 +286,7 @@ class MainActivity : Activity() {
         pills.addView(pill("24 ore", if (v == null) "–" else "${Fmt.arrowCm(v)} ${Fmt.signedInt(v)} cm",
             when { v == null -> WHITE; v > 0 -> Theme.BLUE; v < 0 -> Theme.ORANGE; else -> WHITE }), LinearLayout.LayoutParams(0, -2, 1f))
         pills.addView(pill("Apa", "${Fmt.d1(s.waterTemp)}°C", WHITE), LinearLayout.LayoutParams(0, -2, 1f).apply { marginStart = dp(8) })
-        pills.addView(pill("Presiune", "${Fmt.d0(s.pressureNow)} hPa", WHITE, pressArrow(s.pressureTrendText)),
-            LinearLayout.LayoutParams(0, -2, 1f).apply { marginStart = dp(8) })
+        pills.addView(pressPill(s), LinearLayout.LayoutParams(0, -2, 1f).apply { marginStart = dp(8) })
         gc.addView(pills, FrameLayout.LayoutParams(-1, -2, Gravity.BOTTOM).apply { leftMargin = dp(10); rightMargin = dp(10); bottomMargin = dp(10) })
         content.addView(gc, LinearLayout.LayoutParams(-1, -2).apply { topMargin = dp(14) })
 
@@ -369,8 +369,7 @@ class MainActivity : Activity() {
         val pills = row()
         pills.addView(pill("Vânt", "${Fmt.d0(s.windNow)} km/h ${Fmt.dir(s.windDirNow)}", WHITE), LinearLayout.LayoutParams(0, -2, 1f))
         pills.addView(pill("Rafale", "${Fmt.d0(s.gustNow)} km/h", WHITE), LinearLayout.LayoutParams(0, -2, 1f).apply { marginStart = dp(8) })
-        pills.addView(pill("Presiune", "${Fmt.d0(s.pressureNow)} hPa", WHITE, pressArrow(s.pressureTrendText)),
-            LinearLayout.LayoutParams(0, -2, 1f).apply { marginStart = dp(8) })
+        pills.addView(pressPill(s), LinearLayout.LayoutParams(0, -2, 1f).apply { marginStart = dp(8) })
         content.addView(pills, LinearLayout.LayoutParams(-1, -2).apply { topMargin = dp(12) })
 
         if (s.days.isEmpty()) {
@@ -433,7 +432,7 @@ class MainActivity : Activity() {
             c.addView(kv("Vânt maxim", "${Fmt.d0(d.windMax)} km/h"))
             c.addView(kv("Bate dinspre", Fmt.dir(d.windDir)))
             c.addView(kv("Rafale", "${Fmt.d0(d.gustMax)} km/h"))
-            c.addView(kv("Presiune", "${Fmt.d0(d.pressure)} hPa"))
+            c.addView(kv("Presiune", Fmt.pres(d.pressure)))
             c.addView(kv("Precipitații", "${Fmt.d1(d.precip ?: 0.0)} mm"))
             c.addView(kv("Apă murdară", d.turbPct?.let { "${d.turbText} · $it%" } ?: "–",
                 valueColor = when { (d.turbPct ?: 0) >= 60 -> Theme.RED; (d.turbPct ?: 0) >= 30 -> Color.parseColor("#FFCA28"); else -> WHITE }))
@@ -443,6 +442,16 @@ class MainActivity : Activity() {
         }
         if (s.nowSources.isNotEmpty())
             content.addView(text("Acum: ${s.nowSources.joinToString(", ")}", 11f, MUTED, LIGHT).apply { setPadding(dp(4), dp(10), 0, 0) })
+    }
+
+    // pastila „Presiune”: atingere = comuta hPa / mmHg (salvat), apoi redeseneaza aplicatia si widgetul
+    private fun pressPill(s: Snapshot) = pill("Presiune", Fmt.pres(s.pressureNow), WHITE, pressArrow(s.pressureTrendText)).apply {
+        isClickable = true
+        setOnClickListener {
+            Fmt.togglePressure(this@MainActivity)
+            render()
+            DunareWidgetProvider.updateAll(this@MainActivity)
+        }
     }
 
     private fun pill(label: String, value: String, color: Int, badge: String? = null) = LinearLayout(this).apply {

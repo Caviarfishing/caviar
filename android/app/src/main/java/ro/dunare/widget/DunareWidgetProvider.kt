@@ -69,6 +69,7 @@ class DunareWidgetProvider : AppWidgetProvider() {
         }
 
         fun render(ctx: Context, mgr: AppWidgetManager, id: Int) {
+            Fmt.loadUnits(ctx)
             val v = RemoteViews(ctx.packageName, R.layout.widget_dunare)
             val s = Repo.load(ctx)
 
@@ -111,7 +112,7 @@ class DunareWidgetProvider : AppWidgetProvider() {
             // Vreme acum
             v.setTextViewText(R.id.w_weather,
                 "${Fmt.condEmoji(s.conditionNow)} ${Fmt.d1(s.airTemp)}°C   " +
-                    "⏲ ${Fmt.d0(s.pressureNow)} hPa${s.pressureTrendText?.let { " ($it)" } ?: ""}")
+                    "⏲ ${Fmt.pres(s.pressureNow)}${s.pressureTrendText?.let { " ($it)" } ?: ""}")
             v.setTextViewText(R.id.w_wind,
                 "💨 ${Fmt.d0(s.windNow)} km/h din ${Fmt.dir(s.windDirNow)}" +
                     (s.gustNow?.let { ", rafale ${Fmt.d0(it)}" } ?: ""))

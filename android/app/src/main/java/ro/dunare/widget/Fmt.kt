@@ -1,5 +1,6 @@
 package ro.dunare.widget
 
+import android.content.Context
 import java.text.SimpleDateFormat
 import java.time.DayOfWeek
 import java.time.LocalDate
@@ -8,6 +9,18 @@ import java.util.Locale
 import kotlin.math.roundToInt
 
 object Fmt {
+    // unitatea presiunii: hPa (implicit) sau mmHg, aleasa prin atingere pe pastila „Presiune” si salvata
+    var mmHg = false
+    fun loadUnits(ctx: Context) { mmHg = ctx.getSharedPreferences("units", Context.MODE_PRIVATE).getBoolean("mmhg", false) }
+    fun togglePressure(ctx: Context) {
+        mmHg = !mmHg
+        ctx.getSharedPreferences("units", Context.MODE_PRIVATE).edit().putBoolean("mmhg", mmHg).apply()
+    }
+    fun pres(v: Double?): String = when {
+        v == null -> "–"
+        mmHg -> "${(v * 0.750062).roundToInt()} mmHg"
+        else -> "${v.roundToInt()} hPa"
+    }
     fun d0(v: Double?): String = v?.roundToInt()?.toString() ?: "–"
     fun d1(v: Double?): String = v?.let { String.format(Locale.US, "%.1f", it) } ?: "–"
     fun signed(v: Double): String = (if (v > 0) "+" else "") + d0(v)
