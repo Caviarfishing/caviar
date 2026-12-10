@@ -185,7 +185,7 @@ class MainActivity : Activity() {
             maxLines = 1; ellipsize = TextUtils.TruncateAt.END
         })
         mid.addView(text(if (s != null) "actualizat ${Fmt.dateTime(s.updatedAt)}" else "se încarcă…", 11f, MUTED, LIGHT))
-        mid.setOnClickListener { chooseLocation() }
+        mid.setOnClickListener { pickDanube() }
         r.addView(mid, LinearLayout.LayoutParams(0, -2, 1f))
         r.addView(text(if (busy) "…" else "↻", 24f, GOLD, LIGHT).apply {
             gravity = Gravity.CENTER
@@ -521,41 +521,28 @@ class MainActivity : Activity() {
 
     // =================== Acțiuni ===================
 
-    /** Lista de localități (atinge numele locului sus): GPS, Delta, toată Dunărea, locurile tale. */
+    /** Meniul de locații (atinge numele locului sus): alege, adaugă sau șterge. */
     private fun chooseLocation() {
-        val saved = Places.load(this)
+        val list = Places.load(this)
         val active = if (gpsMode) null else Places.activeName(this)
-        val presetNames = (Places.PRESETS + Places.DUNARE).map { it.name }.toSet()
-        val own = saved.filter { it.name !in presetNames }
-        val delta = listOf(Places.PRESETS[0]) + Places.PRESETS.drop(1).filter { it.name != "Isaccea" }.sortedBy { it.name }
-        val dunare = Places.DUNARE
-        // fiecare rând: (text, acțiune)
-        val rows = mutableListOf<Pair<String, (() -> Unit)?>>()
-        rows += "◉  Unde sunt acum (GPS)" to { useGpsNow() }
-        if (own.isNotEmpty()) {
-            rows += "—  LOCURILE TALE  —" to null
-            own.forEach { p -> rows += ((if (p.name == active) "●  " else "○  ") + p.name) to { pick(p) } }
-        }
-        rows += "—  DELTA DUNĂRII  —" to null
-        delta.forEach { p -> rows += ((if (p.name == active) "●  " else "○  ") + p.name) to { pick(p) } }
-        rows += "—  DUNĂREA (de la Baziaș spre Deltă)  —" to null
-        dunare.forEach { p -> rows += ((if (p.name == active) "●  " else "○  ") + p.name) to { pick(p) } }
-        rows += "+  Salvează locul unde sunt" to {
-            if (!LocationHelper.hasPermission(this))
-                requestPermissions(arrayOf(Manifest.permission.ACCESS_FINE_LOCATION, Manifest.permission.ACCESS_COARSE_LOCATION), 1)
-            else saveCurrent()
-        }
-        if (own.isNotEmpty()) rows += "−  Șterge un loc salvat…" to { deletePlace() }
-        AlertDialog.Builder(this).setTitle("Alege localitatea")
-            .setItems(rows.map { it.first }.toTypedArray()) { _, i -> rows[i].second?.invoke() ?: chooseLocation() }
-            .show()
-    }
-
-    /** Alege o localitate din listă: cota, vremea și presiunea vin pentru zona ei. */
-    private fun pick(p: SavedPlace) {
-        gpsMode = false
-        if (Places.load(this).any { it.name == p.name }) Places.setActive(this, p.name) else Places.setChosen(this, p)
-        refresh()
+        val items = (listOf("◉  Unde sunt acum (GPS)") +
+            list.map { (if (it.name == active) "●  " else "○  ") + it.name } +
+            listOf("≡  Localități de pe Dunăre…", "+  Salvează locul unde sunt", "+  Adaugă loc din Deltă…", "−  Șterge un loc salvat…")).toTypedArray()
+        AlertDialog.Builder(this).setTitle("Alege locația")
+            .setItems(items) { _, i ->
+                when {
+                    i == 0 -> useGpsNow()
+                    i <= list.size -> { gpsMode = false; Places.setActive(this, list[i - 1].name); refresh() }
+                    i == list.size + 1 -> pickDanube()
+                    i == list.size + 2 -> {
+                        if (!LocationHelper.hasPermission(this))
+                            requestPermissions(arrayOf(Manifest.permission.ACCESS_FINE_LOCATION, Manifest.permission.ACCESS_COARSE_LOCATION), 1)
+                        else saveCurrent()
+                    }
+                    i == list.size + 3 -> pickPreset()
+                    else -> deletePlace()
+                }
+            }.show()
     }
 
     private fun deletePlace() {
@@ -589,6 +576,28 @@ class MainActivity : Activity() {
                 else addPlace(SavedPlace(name, p.lat, p.lon))
             }
         }
+    }
+
+    /** Atingi numele locului (ex. Tulcea): lista localităților de pe Dunăre, derulată la locul ales.
+     *  Alegerea aduce cota, vremea, presiunea și condițiile de pescuit de acolo și rămâne la redeschidere. */
+    private fun pickDanube() {
+        val cur = if (gpsMode) null else Places.activeName(this)
+        val saved = Places.load(this).filter { sp -> Places.DANUBE.none { it.name == sp.name } }
+        val places = Places.DANUBE + saved
+        val items = (listOf("◉  Unde sunt acum (GPS)") + places.map { it.name } + listOf("⋯  Alte opțiuni (salvează / șterge locuri)")).toTypedArray()
+        val sel = places.indexOfFirst { it.name == cur }.let { if (it >= 0) it + 1 else if (gpsMode) 0 else -1 }
+        val dlg = AlertDialog.Builder(this).setTitle("Alege localitatea")
+            .setSingleChoiceItems(items, sel) { d, i ->
+                d.dismiss()
+                when {
+                    i == 0 -> useGpsNow()
+                    i <= places.size -> { gpsMode = false; Places.setActive(this, places[i - 1].name); tab = 0; refresh() }
+                    else -> chooseLocation()
+                }
+            }
+            .setNegativeButton("Renunță", null).create()
+        dlg.setOnShowListener { if (sel > 0) dlg.listView?.setSelection((sel - 3).coerceAtLeast(0)) }
+        dlg.show()
     }
 
     private fun pickPreset() {

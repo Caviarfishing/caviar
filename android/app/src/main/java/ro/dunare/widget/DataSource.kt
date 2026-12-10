@@ -26,13 +26,15 @@ object DataSource {
         Gauge("Calarasi", 44.20, 27.33), Gauge("Oltenita", 44.08, 26.64), Gauge("Giurgiu", 43.89, 25.97),
         Gauge("Zimnicea", 43.65, 25.37), Gauge("Turnu Magurele", 43.75, 24.87), Gauge("Corabia", 43.77, 24.50),
         Gauge("Calafat", 43.99, 22.93), Gauge("Vadu Oii", 44.43, 28.10), Gauge("Macin", 45.25, 28.13),
-        Gauge("Bechet", 43.78, 23.96), Gauge("Rast", 43.89, 23.29), Gauge("Cetate", 44.10, 23.05), Gauge("Gruia", 44.27, 22.71),
-        Gauge("Drobeta Turnu Severin", 44.63, 22.66), Gauge("Orsova", 44.72, 22.40), Gauge("Drencova", 44.67, 21.78),
-        Gauge("Moldova Veche", 44.72, 21.63), Gauge("Bazias", 44.81, 21.38)
+        Gauge("Bechet", 43.78, 23.96), Gauge("Rast", 43.89, 23.29), Gauge("Cetate", 44.10, 23.05),
+        Gauge("Gruia", 44.27, 22.71), Gauge("Drobeta Turnu Severin", 44.63, 22.66), Gauge("Orsova", 44.72, 22.40),
+        Gauge("Drencova", 44.67, 21.78), Gauge("Moldova Veche", 44.72, 21.63), Gauge("Bazias", 44.81, 21.38)
     )
 
     /** În Deltă cota de referință e Tulcea; în rest, cea mai apropiată stație AFDJ. */
     fun gaugeFor(lat: Double, lon: Double): Gauge {
+        // localitate aleasă chiar la o stație AFDJ (ex. din lista „Localități de pe Dunăre”): cota acelei stații
+        GAUGES.minBy { distKm(lat, lon, it.lat, it.lon) }.let { if (distKm(lat, lon, it.lat, it.lon) < 4.0) return it }
         val inDelta = lat in 44.7..45.6 && lon >= 28.65
         if (inDelta) return GAUGES[0]   // în Deltă: Tulcea
         return GAUGES.filter { it.name != "Sulina" }.minBy { distKm(lat, lon, it.lat, it.lon) }

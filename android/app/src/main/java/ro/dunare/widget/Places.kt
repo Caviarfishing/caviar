@@ -9,7 +9,7 @@ data class SavedPlace(val name: String, val lat: Double, val lon: Double)
 /** Locațiile salvate de utilizator (afișate automat în aplicație și în widget). */
 object Places {
     private const val PREFS = "places"
-    const val MAX = 6
+    const val MAX = 12
 
     /** Locuri de pescuit cunoscute din Deltă, pentru adăugare rapidă. */
     val PRESETS = listOf(
@@ -27,30 +27,34 @@ object Places {
         SavedPlace("Isaccea", 45.27, 28.46)
     )
 
-    /** Localitățile de pe Dunăre din România, de la intrarea în țară (Baziaș) spre Deltă. */
-    val DUNARE = listOf(
-        SavedPlace("Baziaș", 44.81, 21.38), SavedPlace("Moldova Nouă", 44.73, 21.66), SavedPlace("Berzasca", 44.65, 21.95),
-        SavedPlace("Dubova", 44.62, 22.26), SavedPlace("Orșova", 44.72, 22.40), SavedPlace("Drobeta-Turnu Severin", 44.63, 22.66),
-        SavedPlace("Gruia", 44.27, 22.71), SavedPlace("Cetate", 44.10, 23.05), SavedPlace("Calafat", 43.99, 22.93),
-        SavedPlace("Rast", 43.89, 23.29), SavedPlace("Bechet", 43.78, 23.96), SavedPlace("Corabia", 43.77, 24.50),
-        SavedPlace("Turnu Măgurele", 43.75, 24.87), SavedPlace("Zimnicea", 43.65, 25.37), SavedPlace("Giurgiu", 43.89, 25.97),
-        SavedPlace("Oltenița", 44.08, 26.64), SavedPlace("Călărași", 44.20, 27.33), SavedPlace("Fetești", 44.38, 27.83),
-        SavedPlace("Cernavodă", 44.34, 28.03), SavedPlace("Rasova", 44.25, 27.93), SavedPlace("Hârșova", 44.68, 27.95),
-        SavedPlace("Brăila", 45.27, 27.96), SavedPlace("Galați", 45.43, 28.05), SavedPlace("Măcin", 45.25, 28.13),
-        SavedPlace("Isaccea", 45.27, 28.46)
+    /** Localitățile cu stație AFDJ de pe Dunărea românească, din amonte în aval (lista selectabilă). */
+    val DANUBE = listOf(
+        SavedPlace("Baziaș", 44.81, 21.38),
+        SavedPlace("Moldova Veche", 44.72, 21.63),
+        SavedPlace("Drencova", 44.67, 21.78),
+        SavedPlace("Orșova", 44.72, 22.40),
+        SavedPlace("Drobeta-Turnu Severin", 44.63, 22.66),
+        SavedPlace("Gruia", 44.27, 22.71),
+        SavedPlace("Cetate", 44.10, 23.05),
+        SavedPlace("Calafat", 43.99, 22.93),
+        SavedPlace("Rast", 43.89, 23.29),
+        SavedPlace("Bechet", 43.78, 23.96),
+        SavedPlace("Corabia", 43.77, 24.50),
+        SavedPlace("Turnu Măgurele", 43.75, 24.87),
+        SavedPlace("Zimnicea", 43.65, 25.37),
+        SavedPlace("Giurgiu", 43.89, 25.97),
+        SavedPlace("Oltenița", 44.08, 26.64),
+        SavedPlace("Călărași", 44.20, 27.33),
+        SavedPlace("Cernavodă", 44.34, 28.03),
+        SavedPlace("Vadu Oii", 44.43, 28.10),
+        SavedPlace("Hârșova", 44.69, 27.95),
+        SavedPlace("Brăila", 45.27, 27.98),
+        SavedPlace("Galați", 45.43, 28.05),
+        SavedPlace("Măcin", 45.25, 28.13),
+        SavedPlace("Isaccea", 45.27, 28.46),
+        SavedPlace("Tulcea", 45.18, 28.80),
+        SavedPlace("Sulina", 45.155, 29.65)
     )
-
-    /** Locul ales din listă (fără să fie salvat); are prioritate față de locurile salvate. */
-    fun setChosen(ctx: Context, p: SavedPlace) {
-        ctx.getSharedPreferences(PREFS, Context.MODE_PRIVATE).edit()
-            .putString("chosen", JSONObject().put("name", p.name).put("lat", p.lat).put("lon", p.lon).toString())
-            .putString("active", p.name).apply()
-    }
-
-    private fun chosen(ctx: Context): SavedPlace? =
-        ctx.getSharedPreferences(PREFS, Context.MODE_PRIVATE).getString("chosen", null)?.let {
-            runCatching { val o = JSONObject(it); SavedPlace(o.getString("name"), o.getDouble("lat"), o.getDouble("lon")) }.getOrNull()
-        }
 
     fun load(ctx: Context): List<SavedPlace> {
         val s = ctx.getSharedPreferences(PREFS, Context.MODE_PRIVATE).getString("list", null) ?: return emptyList()
@@ -98,9 +102,8 @@ object Places {
         ensureDefault(ctx)
         val n = ctx.getSharedPreferences(PREFS, Context.MODE_PRIVATE).getString("active", null)
         val list = load(ctx)
-        list.firstOrNull { it.name == n }?.let { return it }
-        chosen(ctx)?.let { if (it.name == n) return it }
-        return list.firstOrNull() ?: PRESETS[0]
+        // locul ales rămâne și la redeschidere: din cele salvate sau direct din lista localităților de pe Dunăre
+        return list.firstOrNull { it.name == n } ?: DANUBE.firstOrNull { it.name == n } ?: list.firstOrNull() ?: PRESETS[0]
     }
 
     fun setActive(ctx: Context, name: String?) {
