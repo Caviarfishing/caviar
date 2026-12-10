@@ -336,7 +336,12 @@ class MainActivity : Activity() {
     }
 
     private fun open(url: String) {
-        runCatching { startActivity(android.content.Intent(android.content.Intent.ACTION_VIEW, android.net.Uri.parse(url))) }
+        // aplicația externă (TikTok, YouTube, WhatsApp) se deschide în fereastra ei, nu în interiorul Caviar Weather;
+        // la „Înapoi” revii în Caviar Weather, iar Caviar nu mai rămâne cu TikTok-ul agățat în el
+        runCatching {
+            startActivity(android.content.Intent(android.content.Intent.ACTION_VIEW, android.net.Uri.parse(url))
+                .addFlags(android.content.Intent.FLAG_ACTIVITY_NEW_TASK))
+        }
             .onFailure { toast("Nu am putut deschide linkul") }
     }
 
