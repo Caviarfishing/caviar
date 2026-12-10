@@ -476,7 +476,9 @@ class MainActivity : Activity() {
         step("2", "Devino tester", "După ce te adăugăm (în câteva ore), deschide linkul și apasă „Devino tester”.") {
             addView(goldBtn("Devino tester") { open(TEST_URL) }, matchWrap())
         }
-        step("3", "Instalează din Google Play", "Dezinstalează întâi varianta aceasta (locurile salvate trebuie puse din nou), apoi instaleaz-o din Play Store.") {
+        step("3", "Înlocuiește aplicația cu cea din Google Play",
+            "Varianta pe care o ai acum (de pe link) nu se poate actualiza din Google Play, chiar dacă Google spune că o poți păstra.\n\n" +
+            "• Apasă butonul de mai jos — se deschide Google Play\n• Apasă „Dezinstalează”\n• Apoi apasă „Instalează”\n\nLocurile salvate trebuie puse din nou.") {
             addView(goldBtn("Deschide Google Play") { open(PLAY_URL) }, matchWrap())
         }
         step("4", "Păstreaz-o 14 zile", "Deschide aplicația din când în când. Nu ieși din program în aceste 14 zile.") {}
