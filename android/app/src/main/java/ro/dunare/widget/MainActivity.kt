@@ -314,7 +314,7 @@ class MainActivity : Activity() {
             Friend(R.drawable.p_soare, "Soare", "Delta Force Carp Fishing", "https://www.tiktok.com/@pescuitpebune")
         ))
         section("CAZARE ÎN DELTĂ", listOf(
-            Friend(R.drawable.p_timona, "Pensiunea Timona", "Cazare în Delta Dunării", "https://www.turistinfo.ro/u/43097")
+            Friend(R.drawable.p_timona, "Pensiunea Timona", "Cazare în Delta Dunării", "https://www.facebook.com/share/1CNkVUG5ck/")
         ))
         root.addView(text("COMUNITATE", 12f, GOLD, MEDIUM).apply { letterSpacing = 0.15f; setPadding(0, dp(18), 0, dp(8)) })
         val wa = row().apply {
