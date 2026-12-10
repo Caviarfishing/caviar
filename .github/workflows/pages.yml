@@ -20,6 +20,11 @@ jobs:
     steps:
       - uses: actions/checkout@v5
       - run: mkdir -p out && cd out && unzip -q ../site.zip
+      - name: Versiunea paginii (iPhone se actualizeaza instant cand se schimba)
+        run: |
+          V=$(sha1sum out/index.html | cut -c1-12)
+          sed -i "s/__VER__/$V/" out/index.html
+          printf "%s" "$V" > out/version.txt
       - uses: actions/setup-python@v5
         with: { python-version: '3.12' }
       - name: Date AFDJ + ANM
