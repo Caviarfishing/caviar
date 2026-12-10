@@ -27,33 +27,34 @@ object Places {
         SavedPlace("Isaccea", 45.27, 28.46)
     )
 
-    /** Localitățile cu stație AFDJ de pe Dunărea românească, din amonte în aval (lista selectabilă). */
+    /** Localitățile cu stație AFDJ de pe Dunărea românească: Tulcea prima, apoi din aval în amonte (lista selectabilă). */
     val DANUBE = listOf(
-        SavedPlace("Baziaș", 44.81, 21.38),
-        SavedPlace("Moldova Veche", 44.72, 21.63),
-        SavedPlace("Drencova", 44.67, 21.78),
-        SavedPlace("Orșova", 44.72, 22.40),
-        SavedPlace("Drobeta-Turnu Severin", 44.63, 22.66),
-        SavedPlace("Gruia", 44.27, 22.71),
-        SavedPlace("Cetate", 44.10, 23.05),
-        SavedPlace("Calafat", 43.99, 22.93),
-        SavedPlace("Rast", 43.89, 23.29),
-        SavedPlace("Bechet", 43.78, 23.96),
-        SavedPlace("Corabia", 43.77, 24.50),
-        SavedPlace("Turnu Măgurele", 43.75, 24.87),
-        SavedPlace("Zimnicea", 43.65, 25.37),
-        SavedPlace("Giurgiu", 43.89, 25.97),
-        SavedPlace("Oltenița", 44.08, 26.64),
-        SavedPlace("Călărași", 44.20, 27.33),
-        SavedPlace("Cernavodă", 44.34, 28.03),
-        SavedPlace("Vadu Oii", 44.43, 28.10),
-        SavedPlace("Hârșova", 44.69, 27.95),
-        SavedPlace("Brăila", 45.27, 27.98),
-        SavedPlace("Galați", 45.43, 28.05),
-        SavedPlace("Măcin", 45.25, 28.13),
-        SavedPlace("Isaccea", 45.27, 28.46),
         SavedPlace("Tulcea", 45.18, 28.80),
-        SavedPlace("Sulina", 45.155, 29.65)
+        SavedPlace("Sulina", 45.155, 29.65),
+        SavedPlace("Isaccea", 45.27, 28.46),
+        SavedPlace("Măcin", 45.25, 28.13),
+        SavedPlace("Galați", 45.43, 28.05),
+        SavedPlace("Brăila", 45.27, 27.98),
+        SavedPlace("Hârșova", 44.69, 27.95),
+        SavedPlace("Vadu Oii", 44.43, 28.10),
+        SavedPlace("Cernavodă", 44.34, 28.03),
+        SavedPlace("Călărași", 44.20, 27.33),
+        SavedPlace("Oltenița", 44.08, 26.64),
+        SavedPlace("Giurgiu", 43.89, 25.97),
+        SavedPlace("Zimnicea", 43.65, 25.37),
+        SavedPlace("Turnu Măgurele", 43.75, 24.87),
+        SavedPlace("Corabia", 43.77, 24.50),
+        SavedPlace("Bechet", 43.78, 23.96),
+        SavedPlace("Rast", 43.89, 23.29),
+        SavedPlace("Calafat", 43.99, 22.93),
+        SavedPlace("Cetate", 44.10, 23.05),
+        SavedPlace("Gruia", 44.27, 22.71),
+        SavedPlace("Drobeta-Turnu Severin", 44.63, 22.66),
+        SavedPlace("Orșova", 44.72, 22.40),
+        SavedPlace("Drencova", 44.67, 21.78),
+        SavedPlace("Moldova Veche", 44.72, 21.63),
+        SavedPlace("Baziaș", 44.81, 21.38)
+    )
     )
 
     fun load(ctx: Context): List<SavedPlace> {
