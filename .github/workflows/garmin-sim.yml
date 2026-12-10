@@ -1,0 +1,58 @@
+name: Garmin - simulator Instinct 3 Solar
+on:
+  workflow_dispatch:
+  push:
+    paths: ['.github/workflows/garmin-sim.yml']
+permissions:
+  contents: write
+jobs:
+  sim:
+    runs-on: ubuntu-latest
+    container: ghcr.io/matco/connectiq-tester:latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Unelte
+        run: |
+          for i in 1 2 3; do (apt-get update -qq && apt-get install -y -qq unzip xvfb imagemagick x11-utils xdotool >/dev/null) && break; sleep 10; done
+          unzip -q -o garmin.zip
+      - name: Specificatii ceas
+        run: |
+          D=/root/.Garmin/ConnectIQ/Devices/instinct3solar45mm
+          ls $D
+          python3 -c "import json;j=json.load(open('$D/compiler.json'));print(json.dumps({k:j.get(k) for k in ['resolution','displayType','bitsPerPixel','subscreen','screenShape']},indent=1))" || head -c 3000 $D/compiler.json
+          python3 - <<'PY' || true
+          import json
+          j=json.load(open('/root/.Garmin/ConnectIQ/Devices/instinct3solar45mm/simulator.json'))
+          print(json.dumps(j.get('display',{}),indent=1)[:2000])
+          for f in j.get('fonts',[]):
+              print(f)
+          PY
+          grep -o '"subscreen"[^}]*}' $D/*.json | head
+      - name: Build + capturi
+        env:
+          KEY_B64: ${{ secrets.GARMIN_KEY_B64 }}
+        run: |
+          echo "$KEY_B64" | base64 -d > key.der
+          SDK=$(dirname $(which monkeyc)); echo $SDK; ls $SDK
+          mkdir -p shots
+          cd garmin
+          sed 's#@@PRODUCTS@@#            <iq:product id="instinct3solar45mm"/>#' manifest.xml.in > manifest.xml
+          monkeyc -d instinct3solar45mm -f monkey.jungle -o /tmp/a.prg -y ../key.der -w
+          sed -i 's/    var wx = false;/    var wx = true;/' source/CotaView.mc
+          sed -i 's/if (idx >= 0) { idx = 0; wx = false;/if (idx >= 0) { idx = 0;/' source/CotaView.mc
+          monkeyc -d instinct3solar45mm -f monkey.jungle -o /tmp/b.prg -y ../key.der -w
+          cd ..
+          Xvfb :1 -screen 0 1280x1024x24 & sleep 2
+          export DISPLAY=:1
+          ($SDK/simulator > /tmp/sim.log 2>&1 &) ; sleep 12
+          (monkeydo /tmp/a.prg instinct3solar45mm > /tmp/do1.log 2>&1 &) ; sleep 30
+          import -window root shots/cota.png
+          (monkeydo /tmp/b.prg instinct3solar45mm > /tmp/do2.log 2>&1 &) ; sleep 30
+          import -window root shots/vremea.png
+          tail -20 /tmp/sim.log /tmp/do1.log /tmp/do2.log || true
+          ls -la shots
+      - uses: softprops/action-gh-release@v2
+        with:
+          tag_name: garmin-sim
+          name: Garmin simulator capturi
+          files: shots/*
