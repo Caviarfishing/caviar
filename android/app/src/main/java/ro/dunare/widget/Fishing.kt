@@ -95,8 +95,8 @@ object Fishing {
 
         // 6. Calitatea apei
         when (i.turbidityLevel) {
-            2 -> { s -= 20; r += "− Raportare AFDJ de apă murdară/poluare" }
-            1 -> { s -= 5; r += "• Posibil apă tulbure" }
+            2 -> s -= 20  // afișat o singură dată, la rândul „Apa”
+            1 -> s -= 5
         }
 
         return Result(s.coerceIn(0, cap.coerceAtLeast(0)), r)

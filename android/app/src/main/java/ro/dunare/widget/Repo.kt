@@ -140,15 +140,16 @@ object Repo {
         ).maxOrNull() ?: 0.0
         val rain = (wDays.getOrNull(0)?.precip?.mean ?: 0.0) + (wDays.getOrNull(1)?.precip?.mean ?: 0.0)
         val afdjRise2d = afdj?.let { a -> a.forecast.getOrNull(1)?.let { f -> a.cota?.let { f - it } } }
+        // Un singur calcul pentru apa tulbure: același ca la prognoza pe zile (ziua 0)
+        val rain0 = wDays.getOrNull(0)?.precip?.mean
+        val (p0, t0) = turbRisk(afdj?.variatie, null, rain0, hit != null)
         val (tLevel, tText, tDetail) = when {
-            hit != null -> Triple(2, "Raportat de AFDJ", hit.title)
-            afdjRise2d != null && afdjRise2d >= 25 -> Triple(1, "Posibil apă tulbure (estimare)",
-                "AFDJ prognozează creștere de ${afdjRise2d} cm în 2 zile – apa aduce aluviuni")
-            rise > 0.10 -> Triple(1, "Posibil apă tulbure (estimare)",
-                "Debitul crește cu ${(rise * 100).roundToInt()}% – viitura aduce aluviuni")
-            rain >= 20 -> Triple(1, "Posibil apă tulbure (estimare)",
-                "Ploi de ~${rain.roundToInt()} mm în 2 zile")
-            else -> Triple(0, "Apă curată – nimic raportat", "Nicio sesizare în avizele AFDJ, debit stabil")
+            hit != null -> Triple(2, "Raportat de AFDJ · $p0%", hit.title)
+            p0 >= 30 -> Triple(1, "$t0 · $p0%", listOfNotNull(
+                afdj?.variatie?.takeIf { it >= 6 }?.let { "Apa a crescut cu $it cm" },
+                rain0?.takeIf { it >= 10 }?.let { "Ploi de ~${it.roundToInt()} mm" }
+            ).joinToString(" · ").ifBlank { "Estimare din nivel și ploi" })
+            else -> Triple(0, "$t0 · $p0%", "Nicio sesizare în avizele AFDJ, nivel stabil")
         }
 
         // --- Pescuit: azi ---
