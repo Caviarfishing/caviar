@@ -68,9 +68,9 @@ object Modes {
             Stage("Finalizare", 80.0, 85.0, 180)
         )),
         Mode("sunca", "Șuncă / pulpă", 69, mutableListOf(
-            Stage("Uscare", 50.0, 55.0, 120),
-            Stage("Afumare", 60.0, 70.0, 300),
-            Stage("Finalizare", 75.0, 80.0, 240)
+            Stage("Uscare", 50.0, 55.0, 60),
+            Stage("Afumare", 60.0, 70.0, 240),
+            Stage("Finalizare", 75.0, 80.0, 180)
         )),
         Mode("costita", "Costiță / pastramă", 70, mutableListOf(
             Stage("Uscare", 50.0, 55.0, 60),
