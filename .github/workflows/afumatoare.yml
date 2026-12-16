@@ -4,7 +4,7 @@ on:
     branches: [afumatoare]
   workflow_dispatch:
 permissions:
-  contents: read
+  contents: write
 concurrency: { group: afumatoare, cancel-in-progress: true }
 jobs:
   build:
@@ -35,3 +35,17 @@ jobs:
           $ANDROID_HOME/build-tools/$(ls $ANDROID_HOME/build-tools | sort -V | tail -1)/apksigner verify --print-certs ../out/Afumatoare.apk | head -3
       - uses: actions/upload-artifact@v4
         with: { name: afumatoare, path: out }
+      - name: Release "afumatoare" (link de descarcare pe telefon)
+        uses: softprops/action-gh-release@v2
+        with:
+          tag_name: afumatoare
+          name: Afumatoare - Android
+          files: out/Afumatoare.apk
+          make_latest: false
+      - name: APK si in ramura afumatoare-apk
+        run: |
+          cd out
+          git init -q -b afumatoare-apk
+          git config user.name "github-actions"; git config user.email "actions@github.com"
+          git add Afumatoare.apk && git commit -qm "APK ${GITHUB_SHA::7}"
+          git push -f "https://x-access-token:${{ github.token }}@github.com/${GITHUB_REPOSITORY}.git" afumatoare-apk
