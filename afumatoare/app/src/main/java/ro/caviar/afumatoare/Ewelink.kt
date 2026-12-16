@@ -176,6 +176,16 @@ class Ewelink(private val ctx: Context) {
         return DeviceStatus(parseTemp(params.opt("currentTemperature")), parseSwitch(params))
     }
 
+    /** Toți parametrii dispozitivului (inclusiv regulile Auto). */
+    fun params(deviceId: String): JSONObject {
+        val d = authed("GET", "/v2/device/thing/status?type=1&id=${URLEncoder.encode(deviceId, "UTF-8")}")
+        return d.optJSONObject("params") ?: JSONObject()
+    }
+
+    fun setParams(deviceId: String, params: JSONObject) {
+        authed("POST", "/v2/device/thing/status", JSONObject().put("type", 1).put("id", deviceId).put("params", params))
+    }
+
     fun setSwitch(deviceId: String, on: Boolean) {
         val body = JSONObject()
             .put("type", 1)

@@ -37,6 +37,7 @@ class SmokeService : Service() {
         fun start(ctx: Context, program: Mode) = send(ctx, ACTION_START, program.toJson().toString())
         fun next(ctx: Context) = send(ctx, ACTION_NEXT, null)
         fun stop(ctx: Context) = send(ctx, ACTION_STOP, null)
+        fun resume(ctx: Context) = send(ctx, "resume", null)
 
         private fun send(ctx: Context, action: String, programJson: String?) {
             val i = Intent(ctx, SmokeService::class.java).setAction(action)
@@ -85,10 +86,12 @@ class SmokeService : Service() {
                 noDataAlerted = false
                 lastGoodData = now
                 beginLoop()
+                handler.post { writeDeviceRules() }
             }
             ACTION_NEXT -> handler.post {
                 if (prefs.getBoolean(Prefs.RUNNING, false)) {
                     advanceStage("Ai trecut manual la etapa următoare")
+                    writeDeviceRules()
                     tickNow()
                 }
             }
@@ -194,8 +197,24 @@ class SmokeService : Service() {
     private fun checkNoData(deviceId: String) {
         if (System.currentTimeMillis() - lastGoodData < NO_DATA_LIMIT_MS || noDataAlerted) return
         noDataAlerted = true
-        try { api.setSwitch(deviceId, false) } catch (_: Exception) { }
-        alert("Nu mai primesc temperatura", "De 5 minute nu am date de la afumătoare. Am încercat să opresc rezistența. Verifică internetul și senzorul.")
+        if (DeviceProgram.rulesActive(this)) {
+            alert("Nu am legătură cu afumătoarea", "De 5 minute nu primesc date. Programul e scris în Sonoff și continuă singur; la final Sonoff oprește rezistența.")
+        } else {
+            try { api.setSwitch(deviceId, false) } catch (_: Exception) { }
+            alert("Nu mai primesc temperatura", "De 5 minute nu am date de la afumătoare. Am încercat să opresc rezistența. Verifică internetul și senzorul.")
+        }
+    }
+
+    /** Scrie etapele rămase în Sonoff, ca programul să continue și fără telefon. */
+    private fun writeDeviceRules() {
+        val mode = Modes.running(this) ?: return
+        val deviceId = Prefs.deviceId(this)
+        if (deviceId.isEmpty()) return
+        try { Thread.sleep(800) } catch (_: Exception) { } // pauză între apeluri eWeLink
+        val ok = DeviceProgram.write(this, api, deviceId, mode,
+            prefs.getInt(Prefs.STAGE, 0), prefs.getLong(Prefs.STAGE_START, System.currentTimeMillis()))
+        if (!ok) alert("Programul NU e salvat în Sonoff",
+            "Nu am putut scrie regulile în afumătoare. Aplicația controlează în continuare, dar ține telefonul pornit și conectat.")
     }
 
     private fun advanceStage(reason: String?) {
@@ -218,7 +237,13 @@ class SmokeService : Service() {
                 try { api.setSwitch(deviceId, false); off = true; break } catch (_: Exception) { Thread.sleep(2000) }
             }
         }
-        val text = if (off || deviceId.isEmpty()) message else "$message ATENȚIE: nu am reușit să opresc releul – oprește-l din eWeLink!"
+        var text = if (off || deviceId.isEmpty()) message else "$message ATENȚIE: nu am reușit să opresc releul – oprește-l din eWeLink!"
+        if (deviceId.isNotEmpty() && DeviceProgram.hasBackup(this)) {
+            try { Thread.sleep(700) } catch (_: Exception) { }
+            if (!DeviceProgram.restore(this, api, deviceId)) {
+                text += " Regulile tale Auto vechi le pun la loc data viitoare când deschizi aplicația."
+            }
+        }
         prefs.edit()
             .putBoolean(Prefs.RUNNING, false)
             .putString(Prefs.FINISHED_MSG, text)

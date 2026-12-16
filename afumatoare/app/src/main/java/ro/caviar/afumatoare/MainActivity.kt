@@ -58,6 +58,12 @@ class MainActivity : Activity() {
 
     override fun onResume() {
         super.onResume()
+        val p = Prefs.p(this)
+        if (p.getBoolean(Prefs.RUNNING, false)) {
+            SmokeService.resume(this) // se asigură că programul rulează (ex. după repornirea telefonului)
+        } else if (DeviceProgram.hasBackup(this) && Prefs.deviceId(this).isNotEmpty()) {
+            Thread { DeviceProgram.restore(this, Ewelink(this), Prefs.deviceId(this)) }.start()
+        }
         render()
         ui.post(refresher)
     }
@@ -246,7 +252,7 @@ class MainActivity : Activity() {
     private fun confirmStart(program: Mode) {
         AlertDialog.Builder(this)
             .setTitle("Pornești „${program.name}”?")
-            .setMessage(program.summary() + "\n\nÎnainte: dezactivează în eWeLink scenele și regulile Auto ale afumătorii, altfel se bat cu aplicația.")
+            .setMessage(program.summary() + "\n\nProgramul se scrie și în Sonoff (regulile Auto), deci merge mai departe chiar dacă telefonul se închide sau pierde internetul; la final Sonoff oprește singur rezistența. Regulile tale Auto se pun la loc la final.\n\nÎnainte: dezactivează scenele eWeLink ale afumătorii, altfel se bat cu programul.")
             .setPositiveButton("Pornește acum") { _, _ ->
                 if (!getSystemService(PowerManager::class.java).isIgnoringBatteryOptimizations(packageName)) askBattery()
                 SmokeService.start(this, program)
