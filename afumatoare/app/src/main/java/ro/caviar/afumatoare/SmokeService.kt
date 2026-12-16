@@ -25,7 +25,7 @@ class SmokeService : Service() {
         const val ACTION_START = "start"
         const val ACTION_NEXT = "next"
         const val ACTION_STOP = "stop"
-        const val EXTRA_MODE = "mode"
+        const val EXTRA_PROGRAM = "program"
 
         private const val CH_STATUS = "status"
         private const val CH_ALERT = "alerte"
@@ -34,13 +34,13 @@ class SmokeService : Service() {
         private const val NO_DATA_LIMIT_MS = 5 * 60_000L   // fără temperatură 5 min -> oprește rezistența
         private const val OVERHEAT_MARGIN = 10.0           // peste max + 10°C -> alarmă
 
-        fun start(ctx: Context, modeId: String) = send(ctx, ACTION_START, modeId)
+        fun start(ctx: Context, program: Mode) = send(ctx, ACTION_START, program.toJson().toString())
         fun next(ctx: Context) = send(ctx, ACTION_NEXT, null)
         fun stop(ctx: Context) = send(ctx, ACTION_STOP, null)
 
-        private fun send(ctx: Context, action: String, modeId: String?) {
+        private fun send(ctx: Context, action: String, programJson: String?) {
             val i = Intent(ctx, SmokeService::class.java).setAction(action)
-            if (modeId != null) i.putExtra(EXTRA_MODE, modeId)
+            if (programJson != null) i.putExtra(EXTRA_PROGRAM, programJson)
             ctx.startForegroundService(i)
         }
     }
@@ -70,11 +70,11 @@ class SmokeService : Service() {
         startForegroundCompat(buildStatus("Pornesc…"))
         when (intent?.action) {
             ACTION_START -> {
-                val modeId = intent.getStringExtra(EXTRA_MODE) ?: return START_NOT_STICKY
+                val program = intent.getStringExtra(EXTRA_PROGRAM) ?: return START_NOT_STICKY
                 val now = System.currentTimeMillis()
                 prefs.edit()
                     .putBoolean(Prefs.RUNNING, true)
-                    .putString(Prefs.MODE_ID, modeId)
+                    .putString(Prefs.RUN_PROGRAM, program)
                     .putInt(Prefs.STAGE, 0)
                     .putLong(Prefs.STAGE_START, now)
                     .putLong(Prefs.PROGRAM_START, now)
@@ -123,7 +123,7 @@ class SmokeService : Service() {
 
     private fun tickNow() {
         if (!prefs.getBoolean(Prefs.RUNNING, false)) return
-        val mode = Modes.find(this, prefs.getString(Prefs.MODE_ID, "") ?: "")
+        val mode = Modes.running(this)
         val deviceId = Prefs.deviceId(this)
         if (mode == null || deviceId.isEmpty()) {
             finish("Lipsește modul sau dispozitivul. Program oprit.")
@@ -140,7 +140,7 @@ class SmokeService : Service() {
         }
         if (!prefs.getBoolean(Prefs.RUNNING, false)) return
         if (idx >= mode.stages.size) {
-            finish("Program „${mode.name}” terminat. Verifică ${mode.coreTemp}°C în miez.")
+            finish("Program „${mode.name}” terminat." + if (mode.coreTemp > 0) " Verifică ${mode.coreTemp}°C în miez." else "")
             return
         }
         val stage = mode.stages[idx]
@@ -199,12 +199,12 @@ class SmokeService : Service() {
     }
 
     private fun advanceStage(reason: String?) {
-        val mode = Modes.find(this, prefs.getString(Prefs.MODE_ID, "") ?: "") ?: return
+        val mode = Modes.running(this) ?: return
         val idx = prefs.getInt(Prefs.STAGE, 0) + 1
         prefs.edit().putInt(Prefs.STAGE, idx).putLong(Prefs.STAGE_START, System.currentTimeMillis()).apply()
         if (idx < mode.stages.size) {
             val s = mode.stages[idx]
-            val extra = if (idx == mode.stages.size - 1) " La final verifică ${mode.coreTemp}°C în miez." else ""
+            val extra = if (idx == mode.stages.size - 1 && mode.coreTemp > 0) " La final verifică ${mode.coreTemp}°C în miez." else ""
             alert("${mode.name}: ${s.name}", (reason?.let { "$it. " } ?: "") +
                 "Etapa ${idx + 1}/${mode.stages.size}: ${fmt(s.min)}–${fmt(s.max)}°C, ${durationText(s.minutes)}.$extra")
         }

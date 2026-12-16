@@ -34,6 +34,7 @@ object Prefs {
     // --- starea programului (scrisă de serviciu, citită de ecran) ---
     const val RUNNING = "running"
     const val MODE_ID = "run_mode"
+    const val RUN_PROGRAM = "run_program"   // JSON cu programul efectiv
     const val STAGE = "run_stage"
     const val STAGE_START = "run_stage_start"
     const val PROGRAM_START = "run_start"

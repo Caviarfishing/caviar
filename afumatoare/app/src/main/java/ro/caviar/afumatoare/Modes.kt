@@ -32,7 +32,7 @@ data class Mode(
 
     fun summary(): String = stages.joinToString(" → ") {
         "${it.name} ${fmt(it.min)}–${fmt(it.max)}°C ${durationText(it.minutes)}"
-    } + "\nMiez: ${coreTemp}°C · total ${durationText(totalMinutes)}"
+    } + (if (coreTemp > 0) "\nMiez: ${coreTemp}°C · " else "\n") + "total ${durationText(totalMinutes)}"
 
     fun toJson(): JSONObject = JSONObject()
         .put("id", id).put("name", name).put("coreTemp", coreTemp)
@@ -100,4 +100,23 @@ object Modes {
     }
 
     fun find(ctx: Context, id: String): Mode? = load(ctx).firstOrNull { it.id == id }
+
+    const val VAR_COOKED = "gatit"     // afumat și gătit: toate etapele
+    const val VAR_SMOKED = "afumat"    // doar afumat: fără etapa de finalizare (gătire)
+    const val VAR_COLD = "rece"        // crud-uscat: afumare la rece, temperatură joasă
+
+    /** Construiește programul efectiv după varianta aleasă la pornire. */
+    fun variant(m: Mode, kind: String, coldHours: Int = 8): Mode = when (kind) {
+        VAR_SMOKED -> Mode(m.id, "${m.name} – doar afumat", m.coreTemp,
+            m.stages.dropLast(1).map { it.copy() }.toMutableList().ifEmpty { m.stages.map { it.copy() }.toMutableList() })
+        VAR_COLD -> Mode(m.id, "${m.name} – crud-uscat (la rece)", 0,
+            mutableListOf(Stage("Afumare la rece", 18.0, 25.0, coldHours * 60)))
+        else -> Mode(m.id, "${m.name} – afumat și gătit", m.coreTemp, m.stages.map { it.copy() }.toMutableList())
+    }
+
+    /** Programul aflat în curs (salvat la pornire, ca modificările ulterioare să nu-l strice). */
+    fun running(ctx: Context): Mode? {
+        val raw = Prefs.p(ctx).getString(Prefs.RUN_PROGRAM, null) ?: return null
+        return try { Mode.fromJson(JSONObject(raw)) } catch (e: Exception) { null }
+    }
 }

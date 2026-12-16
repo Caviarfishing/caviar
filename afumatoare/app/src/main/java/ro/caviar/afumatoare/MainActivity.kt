@@ -102,7 +102,7 @@ class MainActivity : Activity() {
 
     private fun renderRunning() {
         val p = Prefs.p(this)
-        val mode = Modes.find(this, p.getString(Prefs.MODE_ID, "") ?: "") ?: return
+        val mode = Modes.running(this) ?: return
         val idx = p.getInt(Prefs.STAGE, 0).coerceAtMost(mode.stages.size - 1)
         val s = mode.stages[idx]
         val stageLeft = s.minutes * 60_000L - (System.currentTimeMillis() - p.getLong(Prefs.STAGE_START, 0))
@@ -121,7 +121,7 @@ class MainActivity : Activity() {
             addView(label("Etapa se termină în ${durationText((stageLeft / 60_000L).toInt().coerceAtLeast(0))} · " +
                 "total rămas ${durationText((totalLeft / 60_000L).toInt().coerceAtLeast(0))}", 14f, brown))
             addView(label("Ultima citire: $ago · ${p.getString(Prefs.LAST_MESSAGE, "")}", 12f, Color.DKGRAY))
-            if (idx == mode.stages.size - 1) {
+            if (idx == mode.stages.size - 1 && mode.coreTemp > 0) {
                 addView(label("La final verifică cu sonda: ${mode.coreTemp}°C în miez.", 14f, red, bold = true))
             }
             addView(row(
@@ -214,12 +214,42 @@ class MainActivity : Activity() {
     private fun startMode(m: Mode) {
         if (!Prefs.isLoggedIn(this)) { toast("Conectează-te întâi la eWeLink"); return }
         if (Prefs.deviceId(this).isEmpty()) { toast("Alege întâi dispozitivul"); return }
+        val kinds = arrayOf(Modes.VAR_COOKED, Modes.VAR_SMOKED, Modes.VAR_COLD)
+        val labels = arrayOf(
+            "Afumat și gătit  (${durationText(m.totalMinutes)})",
+            "Doar afumat, fără gătire  (${durationText(m.stages.dropLast(1).sumOf { it.minutes })})",
+            "Crud-uscat – afumare la rece (18–25°C)"
+        )
         AlertDialog.Builder(this)
-            .setTitle("Pornești „${m.name}”?")
-            .setMessage(m.summary() + "\n\nÎnainte: dezactivează în eWeLink scenele și regulile Auto ale afumătorii, altfel se bat cu aplicația.")
+            .setTitle("${m.name}: cum îl vrei?")
+            .setItems(labels) { _, i ->
+                if (kinds[i] == Modes.VAR_COLD) askColdHours(m) else confirmStart(Modes.variant(m, kinds[i]))
+            }
+            .setNegativeButton("Renunță", null)
+            .show()
+    }
+
+    private fun askColdHours(m: Mode) {
+        val hours = input("Ore de afumare la rece", "8", number = true)
+        AlertDialog.Builder(this)
+            .setTitle("Crud-uscat: câte ore azi?")
+            .setMessage("Rezistența ține doar 18–25°C (să nu înghețe / să nu se încălzească). Fumul îl dai tu, la rece.")
+            .setView(LinearLayout(this).apply { setPadding(dp(20), 0, dp(20), 0); addView(hours) })
+            .setPositiveButton("Mai departe") { _, _ ->
+                val h = hours.text.toString().replace(',', '.').toDoubleOrNull()?.toInt()?.coerceIn(1, 72) ?: 8
+                confirmStart(Modes.variant(m, Modes.VAR_COLD, h))
+            }
+            .setNegativeButton("Renunță", null)
+            .show()
+    }
+
+    private fun confirmStart(program: Mode) {
+        AlertDialog.Builder(this)
+            .setTitle("Pornești „${program.name}”?")
+            .setMessage(program.summary() + "\n\nÎnainte: dezactivează în eWeLink scenele și regulile Auto ale afumătorii, altfel se bat cu aplicația.")
             .setPositiveButton("Pornește acum") { _, _ ->
                 if (!getSystemService(PowerManager::class.java).isIgnoringBatteryOptimizations(packageName)) askBattery()
-                SmokeService.start(this, m.id)
+                SmokeService.start(this, program)
                 later()
             }
             .setNegativeButton("Renunță", null)
