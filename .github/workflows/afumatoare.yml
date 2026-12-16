@@ -1,0 +1,37 @@
+name: Android - Afumatoare
+on:
+  push:
+    branches: [afumatoare]
+  workflow_dispatch:
+permissions:
+  contents: read
+concurrency: { group: afumatoare, cancel-in-progress: true }
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-java@v4
+        with: { distribution: temurin, java-version: '17' }
+      - uses: gradle/actions/setup-gradle@v4
+        with: { gradle-version: '8.11.1' }
+      - name: Cheie de semnare fixa (aceeasi ca la Caviar Weather)
+        env:
+          KEY_B64: ${{ secrets.GARMIN_KEY_B64 }}
+        run: |
+          echo "$KEY_B64" | base64 -d > /tmp/key.der
+          openssl pkey -inform DER -in /tmp/key.der -out /tmp/key.pem
+          openssl pkcs12 -export -inkey /tmp/key.pem -in afumatoare/caviar-android-cert.pem -name caviar -passout pass:caviar -out /tmp/caviar.p12
+          rm /tmp/key.der /tmp/key.pem
+      - name: Build APK
+        env:
+          CW_KEYSTORE: /tmp/caviar.p12
+          CW_KEY_PASS: caviar
+        run: |
+          cd afumatoare
+          gradle --no-daemon assembleRelease
+          mkdir -p ../out
+          cp app/build/outputs/apk/release/app-release.apk ../out/Afumatoare.apk
+          $ANDROID_HOME/build-tools/$(ls $ANDROID_HOME/build-tools | sort -V | tail -1)/apksigner verify --print-certs ../out/Afumatoare.apk | head -3
+      - uses: actions/upload-artifact@v4
+        with: { name: afumatoare, path: out }
