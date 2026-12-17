@@ -128,6 +128,29 @@ class MainActivity : Activity() {
         }
         setContentView(root)
         find(force = false)
+        startWatch()
+    }
+
+    /** Cere voie la notificări și la rulare în fundal, apoi pornește supravegherea. */
+    private fun startWatch() {
+        if (Build.VERSION.SDK_INT >= 33 &&
+            checkSelfPermission(android.Manifest.permission.POST_NOTIFICATIONS) != android.content.pm.PackageManager.PERMISSION_GRANTED) {
+            requestPermissions(arrayOf(android.Manifest.permission.POST_NOTIFICATIONS), 7)
+        }
+        try {
+            val pm = getSystemService(android.os.PowerManager::class.java)
+            if (!pm.isIgnoringBatteryOptimizations(packageName) && !prefs.getBoolean("asked_batt", false)) {
+                prefs.edit().putBoolean("asked_batt", true).apply()
+                startActivity(android.content.Intent(android.provider.Settings.ACTION_REQUEST_IGNORE_BATTERY_OPTIMIZATIONS,
+                    android.net.Uri.parse("package:" + packageName)))
+            }
+        } catch (e: Exception) { }
+        try { WatchService.start(this) } catch (e: Exception) { }
+    }
+
+    override fun onRequestPermissionsResult(rc: Int, p: Array<out String>, r: IntArray) {
+        super.onRequestPermissionsResult(rc, p, r)
+        try { WatchService.start(this) } catch (e: Exception) { }
     }
 
     override fun onBackPressed() {
