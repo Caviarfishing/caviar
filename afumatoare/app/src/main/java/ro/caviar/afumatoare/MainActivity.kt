@@ -1,6 +1,11 @@
 package ro.caviar.afumatoare
 
 import android.app.Activity
+import android.app.AlertDialog
+import android.os.Build
+import android.util.Base64
+import android.view.WindowInsets
+import android.webkit.HttpAuthHandler
 import android.content.Context
 import android.graphics.Color
 import android.net.ConnectivityManager
@@ -41,6 +46,7 @@ class MainActivity : Activity() {
     private lateinit var retry: Button
     private lateinit var manual: LinearLayout
     private var host: String? = null
+    private var authTried = false
     private val bg = Color.parseColor("#141210")
 
     private val prefs by lazy { getSharedPreferences("afumatoare", Context.MODE_PRIVATE) }
@@ -58,6 +64,12 @@ class MainActivity : Activity() {
             settings.domStorageEnabled = true
             visibility = View.GONE
             webViewClient = object : WebViewClient() {
+                override fun onReceivedHttpAuthRequest(v: WebView, h: HttpAuthHandler, hostName: String, realm: String) {
+                    val u = prefs.getString("user", null); val p = prefs.getString("pass", null)
+                    if (u != null && p != null && !authTried) { authTried = true; h.proceed(u, p) }
+                    else askLogin(h)
+                }
+                override fun onPageFinished(v: WebView, url: String) { authTried = false }
                 override fun onReceivedError(v: WebView, req: WebResourceRequest, err: WebResourceError) {
                     if (req.isForMainFrame) runOnUiThread { find(force = true) }
                 }
@@ -104,6 +116,16 @@ class MainActivity : Activity() {
         status.addView(title); status.addView(spin); status.addView(msg); status.addView(retry); status.addView(manual)
         root.addView(status, FrameLayout.LayoutParams(-1, -1))
 
+        root.setOnApplyWindowInsetsListener { v, ins ->
+            if (Build.VERSION.SDK_INT >= 30) {
+                val b = ins.getInsets(WindowInsets.Type.systemBars() or WindowInsets.Type.displayCutout())
+                v.setPadding(b.left, b.top, b.right, b.bottom)
+            } else {
+                @Suppress("DEPRECATION")
+                v.setPadding(ins.systemWindowInsetLeft, ins.systemWindowInsetTop, ins.systemWindowInsetRight, ins.systemWindowInsetBottom)
+            }
+            ins
+        }
         setContentView(root)
         find(force = false)
     }
@@ -129,11 +151,39 @@ class MainActivity : Activity() {
         web.loadUrl("http://$h/")
     }
 
+    /** Cere utilizatorul și parola o singură dată; le ține minte. */
+    private fun askLogin(h: HttpAuthHandler) {
+        val box = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL; setPadding(50, 20, 50, 0) }
+        val u = EditText(this).apply { hint = "Utilizator"; setText(prefs.getString("user", "afumatoare")) }
+        val p = EditText(this).apply {
+            hint = "Parolă"; inputType = InputType.TYPE_CLASS_TEXT or InputType.TYPE_TEXT_VARIATION_PASSWORD
+        }
+        box.addView(u); box.addView(p)
+        AlertDialog.Builder(this)
+            .setTitle("Autentificare afumătoare")
+            .setView(box)
+            .setCancelable(false)
+            .setPositiveButton("Intră") { _, _ ->
+                val uu = u.text.toString().trim(); val pp = p.text.toString()
+                prefs.edit().putString("user", uu).putString("pass", pp).apply()
+                authTried = true
+                h.proceed(uu, pp)
+            }
+            .setNegativeButton("Renunță") { _, _ -> h.cancel() }
+            .show()
+    }
+
     /** Verifică dacă la adresa dată răspunde afumătoarea. */
-    private fun isSmoker(h: String, timeoutMs: Int): Boolean = try {
+    private fun isSmoker(h: String, timeoutMs: Int, allow401: Boolean = true): Boolean = try {
         val c = URL("http://$h/text_sensor/Stare").openConnection() as HttpURLConnection
         c.connectTimeout = timeoutMs; c.readTimeout = timeoutMs
-        val ok = c.responseCode == 200 && c.inputStream.bufferedReader().readText().contains("Stare")
+        val u = prefs.getString("user", null); val p = prefs.getString("pass", null)
+        if (u != null && p != null)
+            c.setRequestProperty("Authorization", "Basic " + Base64.encodeToString("$u:$p".toByteArray(), Base64.NO_WRAP))
+        val code = c.responseCode
+        // 401 = afumătoarea cu parolă (încă neintrodusă sau greșită) — tot e ea
+        val ok = (code == 200 && c.inputStream.bufferedReader().readText().contains("Stare")) ||
+                 (allow401 && code == 401 && c.getHeaderField("WWW-Authenticate") != null)
         c.disconnect(); ok
     } catch (e: Exception) { false }
 
@@ -160,7 +210,7 @@ class MainActivity : Activity() {
         val hit = AtomicReference<String?>(null)
         for (i in 1..254) {
             val h = "$prefix.$i"
-            pool.execute { if (hit.get() == null && isSmoker(h, 800)) hit.compareAndSet(null, h) }
+            pool.execute { if (hit.get() == null && isSmoker(h, 800, allow401 = false)) hit.compareAndSet(null, h) }
         }
         pool.shutdown()
         pool.awaitTermination(20, TimeUnit.SECONDS)
