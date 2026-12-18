@@ -153,8 +153,37 @@ class MainActivity : Activity() {
         try { WatchService.start(this) } catch (e: Exception) { }
     }
 
+    /**
+     * Înapoi: ecranele din pagină (Istoric etc.) nu sunt pagini separate, deci întâi
+     * apăsăm butonul lor de întoarcere/închidere din pagină. Dacă nu e niciunul,
+     * întrebăm înainte de a ieși, ca să nu se închidă aplicația din greșeală.
+     */
+    private val backJs = """(function(){
+      var re=/^\s*(←|‹|<|×|✕|✖)\s*$|înapoi|inapoi|închide|inchide|^\s*back\s*$|^\s*close\s*$/i;
+      var els=document.querySelectorAll('button,a,[onclick],[role=button],.back,.close');
+      for(var i=els.length-1;i>=0;i--){var e=els[i];
+        if(!e.offsetParent&&getComputedStyle(e).position!=='fixed')continue;
+        var t=(e.innerText||e.textContent||e.getAttribute('aria-label')||e.title||'').trim();
+        if(t&&t.length<30&&re.test(t)){e.click();return 'ok';}}
+      return 'no';})()"""
+
     override fun onBackPressed() {
-        if (web.visibility == View.VISIBLE && web.canGoBack()) web.goBack() else super.onBackPressed()
+        if (web.visibility != View.VISIBLE) { confirmExit(); return }
+        web.evaluateJavascript(backJs) { r ->
+            when {
+                r != null && r.contains("ok") -> {}
+                web.canGoBack() -> web.goBack()
+                else -> confirmExit()
+            }
+        }
+    }
+
+    private fun confirmExit() {
+        AlertDialog.Builder(this)
+            .setMessage("Ieși din aplicație?\n\nProgramul de afumare continuă să ruleze în afumătoare.")
+            .setPositiveButton("Ieși") { _, _ -> finish() }
+            .setNegativeButton("Rămân", null)
+            .show()
     }
 
     private fun showStatus(text: String, busy: Boolean) {
