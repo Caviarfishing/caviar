@@ -55,6 +55,7 @@ class WatchService : Service() {
     private var heatOffSince = 0L
     private var noReplySince = 0L
     private var probeAlerted = false
+    private var probeBadSince = 0L
     private var lowAlerted = false
     private var heatAlerted = false
     private var noReplyAlerted = false
@@ -130,7 +131,7 @@ class WatchService : Service() {
         if (wasRunning && !running) {
             val why = get("/text_sensor/Ultima%20oprire")?.optString("value", "-") ?: "-"
             when (why) {
-                "Terminat" -> alert(20, "Afumarea s-a terminat ✅", "Programul s-a încheiat. Rezistența e oprită.")
+                "Terminat" -> alert(20, "✅ Afumarea s-a finalizat cu succes", "Programul s-a încheiat la final. Rezistența e oprită.")
                 "Oprit manual" -> alert(21, "Programul a fost oprit", "Cineva a apăsat Stop (aplicație sau buton). Dacă n-ai fost tu, verifică afumătoarea.")
                 else -> alert(22, "⚠️ Programul s-a oprit!", "Afumarea s-a oprit înainte de final. Verifică afumătoarea și pornește din nou programul.")
             }
@@ -145,11 +146,15 @@ class WatchService : Service() {
         }
 
         if (t == null) {
-            if (!probeAlerted) { alert(30, "⚠️ Sonda nu citește", "Afumătoarea nu primește temperatura. Din siguranță, rezistența e oprită."); probeAlerted = true }
+            if (probeBadSince == 0L) probeBadSince = now
+            if (!probeAlerted && now - probeBadSince > 2 * 60_000L) {
+                alert(30, "⚠️ Sonda nu citește", "Afumătoarea nu primește temperatura de peste 2 minute. Din siguranță, rezistența e oprită.")
+                probeAlerted = true
+            }
             update("Rulează · sonda nu citește")
             return
         }
-        probeAlerted = false
+        probeAlerted = false; probeBadSince = 0L
 
         if (target != null) {
             // 1) mult sub țintă prea mult timp
