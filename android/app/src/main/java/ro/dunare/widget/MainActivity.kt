@@ -43,6 +43,9 @@ private val THIN: Typeface = Theme.THIN
 private val MEDIUM: Typeface = Theme.MEDIUM
 private val REGULAR: Typeface = Theme.REGULAR
 
+/** Cât de des se reîncarcă datele cât timp aplicația e deschisă. */
+private const val AUTO_MS = 120_000L
+
 class MainActivity : Activity() {
     private lateinit var root: LinearLayout
     private lateinit var content: LinearLayout
@@ -120,8 +123,28 @@ class MainActivity : Activity() {
         refresh()
     }
 
+    /** Când s-au cerut ultima oară datele noi (ca să nu reîncărcăm de două ori la pornire). */
+    private var lastRefresh = 0L
+    private val autoHandler = android.os.Handler(android.os.Looper.getMainLooper())
+    /** Cât timp aplicația e deschisă: reîncarcă datele la fiecare 2 minute, fără să mai apeși ↻. */
+    private val autoRefresh = object : Runnable {
+        override fun run() {
+            if (!isFinishing && System.currentTimeMillis() - lastRefresh >= AUTO_MS - 5_000) refresh()
+            autoHandler.postDelayed(this, AUTO_MS)
+        }
+    }
+
+    override fun onPause() {
+        super.onPause()
+        autoHandler.removeCallbacks(autoRefresh)
+    }
+
     override fun onResume() {
         super.onResume()
+        // la revenirea în aplicație: date noi imediat (dacă au trecut peste 30 s) + reîncărcare automată cât stă deschisă
+        if (System.currentTimeMillis() - lastRefresh > 30_000) refresh() else render()
+        autoHandler.removeCallbacks(autoRefresh)
+        autoHandler.postDelayed(autoRefresh, AUTO_MS)
         if (BuildConfig.FLAVOR == "play") return
         maybeShowActivated()
         thread { if (runCatching { TesterCheck.check(this) }.getOrDefault(false)) runOnUiThread { maybeShowActivated() } }
@@ -158,7 +181,7 @@ class MainActivity : Activity() {
 
     private fun refresh() {
         if (busy) { again = true; render(); return }
-        busy = true; again = false; render()
+        busy = true; again = false; lastRefresh = System.currentTimeMillis(); render()
         thread {
             runCatching { Repo.refresh(this, gpsMode, gpsMode) }
             runCatching { Ranges.fetch(this) }

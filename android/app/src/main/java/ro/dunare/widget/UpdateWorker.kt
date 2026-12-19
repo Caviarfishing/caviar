@@ -28,12 +28,12 @@ class UpdateWorker(ctx: Context, params: WorkerParameters) : CoroutineWorker(ctx
     companion object {
         private val NET = Constraints.Builder().setRequiredNetworkType(NetworkType.CONNECTED).build()
 
-        /** Actualizare automată la fiecare 30 de minute. */
+        /** Actualizare automată în fundal la fiecare 15 minute (cel mai des permis de Android). */
         fun schedule(ctx: Context) {
-            val req = PeriodicWorkRequestBuilder<UpdateWorker>(30, TimeUnit.MINUTES)
+            val req = PeriodicWorkRequestBuilder<UpdateWorker>(15, TimeUnit.MINUTES)
                 .setConstraints(NET).build()
             WorkManager.getInstance(ctx)
-                .enqueueUniquePeriodicWork("dunare_periodic", ExistingPeriodicWorkPolicy.KEEP, req)
+                .enqueueUniquePeriodicWork("dunare_periodic", ExistingPeriodicWorkPolicy.UPDATE, req)
         }
 
         fun runNow(ctx: Context) {

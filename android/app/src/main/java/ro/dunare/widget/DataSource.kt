@@ -60,8 +60,9 @@ object DataSource {
 
     private fun download(url: String, ua: String?): String {
         val c = URL(url).openConnection() as HttpURLConnection
-        c.connectTimeout = 15_000
-        c.readTimeout = 25_000
+        // mai scurt: dacă o sursă nu răspunde pe rețeaua curentă, trecem repede la rezervă
+        c.connectTimeout = 8_000
+        c.readTimeout = 20_000
         c.instanceFollowRedirects = true
         // MET Norway cere un User-Agent care identifică aplicația
         c.setRequestProperty("User-Agent", ua ?: "CaviarWeather/1.1 (Android; pescuim Delta Dunarii)")
@@ -103,10 +104,31 @@ object DataSource {
         val html = runCatching { get("https://afdj.ro/ro/cotele-dunarii", BROWSER_UA) }.getOrNull()
         val rows = html?.let { parseAfdjHtml(it) }.orEmpty()
         if (rows.isNotEmpty()) return rows
-        // rezervă: feed-ul XML
-        val xmlRows = parseAfdjXml(get("https://afdj.ro/ro/tabel_cotele_dunarii/xml", BROWSER_UA))
-        if (xmlRows.isEmpty()) throw IOException("AFDJ nu a returnat date")
-        return xmlRows
+        // rezervă 1: feed-ul XML
+        val xmlRows = runCatching { parseAfdjXml(get("https://afdj.ro/ro/tabel_cotele_dunarii/xml", BROWSER_UA)) }
+            .getOrNull().orEmpty()
+        if (xmlRows.isNotEmpty()) return xmlRows
+        // rezervă 2: copia de pe GitHub (actualizată automat) — merge și pe rețelele Wi-Fi care nu ajung la afdj.ro
+        val copy = parseAfdjJson(get("https://caviarfishing.github.io/caviar/data/afdj.json?t=" + System.currentTimeMillis() / 60_000))
+        if (copy.isEmpty()) throw IOException("AFDJ nu a returnat date")
+        return copy
+    }
+
+    /** data/afdj.json scris de fetch.py: [{station,cota,variatie,temp,date,forecast:[...]}] */
+    fun parseAfdjJson(json: String): List<AfdjRow> {
+        val a = org.json.JSONArray(json)
+        fun o2i(o: org.json.JSONObject, k: String): Int? = if (o.isNull(k) || !o.has(k)) null else o.optDouble(k).takeIf { !it.isNaN() }?.roundToInt()
+        return (0 until a.length()).mapNotNull { i ->
+            val o = a.getJSONObject(i)
+            val name = o.optString("station").takeIf { it.isNotBlank() } ?: return@mapNotNull null
+            val f = o.optJSONArray("forecast")
+            AfdjRow(
+                station = name, cota = o2i(o, "cota"), variatie = o2i(o, "variatie"),
+                temp = if (o.isNull("temp")) null else o.optDouble("temp").takeIf { !it.isNaN() },
+                date = o.optString("date").takeIf { it.isNotBlank() && it != "null" },
+                forecast = if (f == null) emptyList() else (0 until f.length()).map { j -> if (f.isNull(j)) null else f.optDouble(j).takeIf { !it.isNaN() }?.roundToInt() }
+            )
+        }
     }
 
     private fun strip(h: String): String =
