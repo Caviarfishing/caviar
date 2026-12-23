@@ -344,7 +344,6 @@ class MainActivity : Activity() {
         section("MOMELI ȘI PESCUIT", listOf(
             Friend(R.drawable.p_hook, "Hook", "Carp Baits by Genes", "https://hookbaits.ro/"),
             Friend(R.drawable.p_baltacul, "Baltacul", "Canal YouTube", "https://youtube.com/@baltacul"),
-            Friend(R.drawable.p_soare, "Soare", "Delta Force Carp Fishing", "https://www.tiktok.com/@pescuitpebune"),
             Friend(R.drawable.p_hoinar, "Hoinarul Deltei", "Canal YouTube", "https://youtube.com/@hoinarul.deltei")
         ))
         section("CAZARE ÎN DELTĂ", listOf(
