@@ -74,7 +74,7 @@ class MainActivity : Activity() {
                 if (e1 == null) return false
                 val dx = e2.x - e1.x; val dy = e2.y - e1.y
                 if (abs(dx) > dp(70) && abs(dx) > abs(dy) * 1.6f && abs(vx) > 600) {
-                    val nt = (tab + if (dx < 0) 1 else -1).coerceIn(0, 1)
+                    val nt = (tab + if (dx < 0) 1 else -1).coerceIn(0, 2)
                     if (nt != tab) { tab = nt; render(); scroll.scrollTo(0, 0) }
                     return true
                 }
@@ -213,7 +213,8 @@ class MainActivity : Activity() {
             content.addView(text("Se încarcă datele…", 15f, MUTED, LIGHT).apply { setPadding(0, dp(24), 0, 0) })
         } else when (tab) {
             0 -> tabCota(s)
-            else -> tabWeather(s)
+            1 -> tabWeather(s)
+            else -> tabFishing(s)
         }
         if (cfg.announcement.isNotBlank()) content.addView(LinearLayout(this).apply {
             orientation = LinearLayout.VERTICAL; setPadding(dp(16), dp(12), dp(16), dp(12))
@@ -245,8 +246,9 @@ class MainActivity : Activity() {
         r.addView(text(if (busy) "…" else "↻", 24f, GOLD, LIGHT).apply {
             gravity = Gravity.CENTER
             background = GradientDrawable().apply { shape = GradientDrawable.OVAL; setColor(CARD); setStroke(dp(1), Theme.withAlpha(Theme.GOLD, 120)) }
+            contentDescription = "Actualizează datele"
             setOnClickListener { refresh() }
-        }, LinearLayout.LayoutParams(dp(46), dp(46)))
+        }, LinearLayout.LayoutParams(dp(48), dp(48)))
         root.addView(r, matchWrap())
     }
 
@@ -566,7 +568,7 @@ class MainActivity : Activity() {
 
     /** Taburi tip „pastilă”; se poate și glisa stânga/dreapta. */
     private fun tabs() {
-        val names = listOf("Cota", "Vremea")
+        val names = listOf("Cota", "Vremea", "Pescuit")
         val bar = row().apply {
             setPadding(dp(4), dp(4), dp(4), dp(4))
             background = GradientDrawable().apply { setColor(CARD); cornerRadius = dp(26).toFloat(); setStroke(dp(1), LINE) }
@@ -575,10 +577,11 @@ class MainActivity : Activity() {
             val sel = i == tab
             val t = text(n, 15f, if (sel) Theme.BG_BOT else MUTED, if (sel) MEDIUM else REGULAR).apply {
                 gravity = Gravity.CENTER
+                minimumHeight = dp(48); isSelected = sel
                 setPadding(0, dp(9), 0, dp(9))
                 if (sel) background = GradientDrawable(GradientDrawable.Orientation.TOP_BOTTOM,
                     intArrayOf(Theme.GOLD_LIGHT, GOLD)).apply { cornerRadius = dp(22).toFloat() }
-                setOnClickListener { tab = i; render() }
+                setOnClickListener { tab = i; render(); scroll.scrollTo(0, 0) }
             }
             bar.addView(t, LinearLayout.LayoutParams(0, -2, 1f))
         }
@@ -630,14 +633,54 @@ class MainActivity : Activity() {
             c.addView(text("Sursa: AFDJ Galați, ${s.measuredDate ?: ""}", 11f, MUTED, LIGHT).apply { setPadding(0, dp(6), 0, 0) })
         }
 
-        // pescuit crap
-        card("Condiții pescuit crap") { c ->
+        card("Pescuit crap · azi") { c ->
             val sc = s.fishScore
-            val r = row()
-            r.addView(text(Fishing.label(sc).lowercase().replaceFirstChar { it.uppercase() }, 22f, WHITE, REGULAR), LinearLayout.LayoutParams(0, -2, 1f))
-            r.addView(text(sc?.let { "$it/100" } ?: "", 16f, Fishing.color(sc), MEDIUM))
-            c.addView(r, matchWrap())
-            c.addView(scoreBar(sc), LinearLayout.LayoutParams(-1, dp(6)).apply { topMargin = dp(8); bottomMargin = dp(8) })
+            val info = sc?.let { "${Fishing.label(it)}   $it/100" } ?: "Scor indisponibil"
+            c.addView(text(info, 18f, WHITE, MEDIUM))
+            c.addView(text("Vezi prognoza de pescuit  ›", 15f, Theme.GOLD_LIGHT, MEDIUM).apply {
+                minimumHeight = dp(48); gravity = Gravity.CENTER_VERTICAL
+                setOnClickListener { tab = 2; render(); scroll.scrollTo(0, 0) }
+            }, matchWrap())
+        }
+        if (s.errors.isNotEmpty()) {
+            content.addView(text("Unele surse nu au răspuns: " + s.errors.joinToString("; "), 11f, MUTED, LIGHT).apply {
+                setPadding(0, dp(12), 0, 0)
+            })
+        }
+    }
+
+    private fun tabFishing(s: Snapshot) {
+        val forecast = s.days.take(6)
+        val best = forecast.indices.filter { forecast[it].fishScore != null }
+            .maxByOrNull { forecast[it].fishScore ?: -1 }
+        card("Pescuit crap · azi") { c ->
+            val score = s.fishScore
+            c.addView(text(score?.let { "$it / 100" } ?: "Fără scor", 36f, WHITE, MEDIUM))
+            c.addView(text(score?.let { "Condiții " + Fishing.label(it).lowercase() } ?: "Date insuficiente", 17f, Theme.GOLD_LIGHT, REGULAR))
+            c.addView(scoreBar(score), LinearLayout.LayoutParams(-1, dp(7)).apply { topMargin = dp(12) })
+            if (best != null && forecast.size > 1) {
+                val name = if (best == 0) "Azi" else dayLong(forecast[best].date)
+                c.addView(text("Scor maxim · $name · ${forecast[best].fishScore}/100", 15f, WHITE, MEDIUM).apply {
+                    setPadding(0, dp(16), 0, 0)
+                })
+            }
+        }
+        if (forecast.isNotEmpty()) card("Prognoză pe zile") { c ->
+            forecast.forEachIndexed { i, d ->
+                val name = if (i == 0) "Azi" else dayLong(d.date)
+                val item = row().apply {
+                    minimumHeight = dp(50)
+                    setOnClickListener { selDay = i; tab = 1; render()
+                        scroll.post { if (tab == 1) scroll.scrollTo(0, content.top + (content.getChildAt(3)?.top ?: 0)) }
+                    }
+                }
+                item.addView(text(name, 14f, WHITE, REGULAR), LinearLayout.LayoutParams(0, -2, 1.5f))
+                item.addView(scoreBar(d.fishScore), LinearLayout.LayoutParams(0, dp(6), 1f))
+                item.addView(text(d.fishScore?.let { "   $it  ›" } ?: "   –  ›", 16f, if (i == best) Theme.GOLD_LIGHT else WHITE, MEDIUM))
+                c.addView(item, matchWrap())
+            }
+        }
+        card("Ce influențează scorul de azi") { c ->
             s.fishReasons.forEach { reason ->
                 val good = reason.startsWith("+"); val bad = reason.startsWith("−")
                 val rr = row().apply { setPadding(0, dp(4), 0, dp(4)); gravity = Gravity.TOP }
@@ -654,11 +697,7 @@ class MainActivity : Activity() {
                 2 -> Theme.RED; 1 -> Color.parseColor("#FFCA28"); else -> WHITE }))
         }
 
-        if (s.errors.isNotEmpty()) {
-            content.addView(text("Unele surse nu au răspuns: " + s.errors.joinToString("; "), 11f, MUTED, LIGHT).apply {
-                setPadding(0, dp(12), 0, 0)
-            })
-        }
+        if (s.errors.isNotEmpty()) content.addView(text("Date parțiale · " + s.errors.joinToString(), 13f, MUTED, REGULAR))
     }
 
     private fun pressArrow(t: String?): String? {
@@ -769,7 +808,7 @@ class MainActivity : Activity() {
     private fun pill(label: String, value: String, color: Int, badge: String? = null) = LinearLayout(this).apply {
         orientation = LinearLayout.VERTICAL; gravity = Gravity.CENTER
         setPadding(dp(6), dp(9), dp(6), dp(9))
-        background = GradientDrawable().apply { setColor(Color.parseColor("#E0102032")); cornerRadius = dp(18).toFloat(); setStroke(dp(1), Theme.withAlpha(Theme.GOLD, 160)) }
+        background = GradientDrawable().apply { setColor(Color.parseColor("#E0102032")); cornerRadius = dp(18).toFloat(); setStroke(dp(1), Color.parseColor("#345469")) }
         addView(text(label.uppercase(), 10f, GOLD, MEDIUM).apply { letterSpacing = 0.08f; gravity = Gravity.CENTER })
         addView(text((badge?.let { "$it " } ?: "") + value, 14f, color, REGULAR).apply { gravity = Gravity.CENTER; maxLines = 1; ellipsize = TextUtils.TruncateAt.END })
     }
@@ -784,8 +823,8 @@ class MainActivity : Activity() {
     }
 
     private fun glass(radius: Int) = GradientDrawable(GradientDrawable.Orientation.TOP_BOTTOM,
-        intArrayOf(Color.parseColor("#24FFFFFF"), Color.parseColor("#0CFFFFFF"))).apply {
-        cornerRadius = dp(radius).toFloat(); setStroke(dp(1), Theme.withAlpha(Theme.GOLD, 150))
+        intArrayOf(Color.parseColor("#142E43"), Color.parseColor("#0C2032"))).apply {
+        cornerRadius = dp(radius).toFloat(); setStroke(dp(1), Color.parseColor("#294457"))
     }
 
     // ---------- Tab: Locații ----------
@@ -937,7 +976,7 @@ class MainActivity : Activity() {
             setPadding(dp(18), dp(14), dp(18), dp(14))
             background = glass(22)
         }
-        if (title != null) c.addView(text(title.uppercase(), 12f, GOLD, MEDIUM).apply { letterSpacing = 0.1f }.apply { setPadding(0, 0, 0, dp(8)) })
+        if (title != null) c.addView(text(title.uppercase(), 13f, Theme.GOLD_LIGHT, MEDIUM).apply { letterSpacing = 0.07f }.apply { setPadding(0, 0, 0, dp(8)) })
         body(c)
         content.addView(c, LinearLayout.LayoutParams(-1, -2).apply { topMargin = dp(14) })
     }
