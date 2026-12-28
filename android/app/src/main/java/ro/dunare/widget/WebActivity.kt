@@ -16,7 +16,9 @@ import android.webkit.WebView
 import android.webkit.WebViewClient
 import androidx.webkit.WebViewAssetLoader
 
-/** Aplicația de test: designul v28 (ChatGPT) servit din fișierele din aplicație, cu date live. */
+/** Interfața aplicației (de la 3.12): designul v28, servit din fișierele din aplicație, cu date live.
+ *  La fiecare deschidere: varianta cu link arată fereastra de actualizare dacă e o versiune nouă;
+ *  varianta din Google Play folosește fereastra de actualizare a Google. */
 class WebActivity : Activity() {
     private lateinit var web: WebView
     private var geoCb: GeolocationPermissions.Callback? = null
@@ -72,6 +74,48 @@ class WebActivity : Activity() {
         if (savedInstanceState != null) web.restoreState(savedInstanceState)
         else web.loadUrl("https://appassets.androidplatform.net/assets/v28/index.html")
         UpdateWorker.schedule(this)
+        if (android.os.Build.VERSION.SDK_INT >= 33 &&
+            checkSelfPermission(Manifest.permission.POST_NOTIFICATIONS) != PackageManager.PERMISSION_GRANTED &&
+            !getSharedPreferences("web", MODE_PRIVATE).getBoolean("askedNotif", false)) {
+            getSharedPreferences("web", MODE_PRIVATE).edit().putBoolean("askedNotif", true).apply()
+            requestPermissions(arrayOf(Manifest.permission.POST_NOTIFICATIONS), 8)
+        }
+    }
+
+    override fun onResume() {
+        super.onResume()
+        if (BuildConfig.FLAVOR == "play") playUpdate() else Thread {
+            runCatching { AppUpdater.check(this, 0L) }
+            if (AppUpdater.pendingUpdateReady(this)) runOnUiThread { showUpdateDialog() }
+        }.start()
+    }
+
+    private var updDialog: android.app.AlertDialog? = null
+    private fun showUpdateDialog() {
+        if (isFinishing || updDialog?.isShowing == true) return
+        updDialog = android.app.AlertDialog.Builder(this, android.R.style.Theme_Material_Dialog_Alert)
+            .setTitle("Actualizare disponibilă")
+            .setMessage("Este gata o versiune nouă Caviar Weather. Instalează acum?")
+            .setPositiveButton("Actualizează") { _, _ ->
+                AppUpdater.installIntent(this)?.let { runCatching { startActivity(it) } }
+            }
+            .setNegativeButton("Mai târziu", null)
+            .show()
+    }
+
+    private val playUpdates by lazy { com.google.android.play.core.appupdate.AppUpdateManagerFactory.create(this) }
+    private fun playUpdate() {
+        playUpdates.appUpdateInfo.addOnSuccessListener { info ->
+            val avail = info.updateAvailability()
+            if (avail == com.google.android.play.core.install.model.UpdateAvailability.UPDATE_AVAILABLE ||
+                avail == com.google.android.play.core.install.model.UpdateAvailability.DEVELOPER_TRIGGERED_UPDATE_IN_PROGRESS) {
+                val type = com.google.android.play.core.install.model.AppUpdateType.IMMEDIATE
+                if (info.isUpdateTypeAllowed(type)) runCatching {
+                    playUpdates.startUpdateFlowForResult(info, this,
+                        com.google.android.play.core.appupdate.AppUpdateOptions.newBuilder(type).build(), 9)
+                }
+            }
+        }
     }
 
     override fun onRequestPermissionsResult(code: Int, perms: Array<out String>, res: IntArray) {

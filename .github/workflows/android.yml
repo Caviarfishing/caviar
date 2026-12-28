@@ -34,11 +34,10 @@ jobs:
           CW_KEY_PASS: caviar
         run: |
           cd android
-          gradle --no-daemon assembleDirectRelease bundlePlayRelease assembleWebRelease
+          gradle --no-daemon assembleDirectRelease bundlePlayRelease
           mkdir -p ../out ../out-play
           cp app/build/outputs/apk/direct/release/app-direct-release.apk ../out/CaviarWeather.apk
           cp app/build/outputs/bundle/playRelease/app-play-release.aab ../out-play/CaviarWeather-play.aab
-          mkdir -p ../out-test && cp app/build/outputs/apk/web/release/app-web-release.apk ../out-test/CaviarTest-v28.apk
           ls -la ../out-play
           grep -o 'versionCode = [0-9]*' app/build.gradle.kts | grep -o '[0-9]*' > ../out/version.txt
           cat ../out/version.txt; ls -la ../out
@@ -57,10 +56,3 @@ jobs:
           tag_name: play
           name: Caviar Weather - Google Play (AAB)
           files: out-play/*
-      - name: Aplicatia de TEST (design v28) in Release "test" (separata, nu actualizeaza pe nimeni)
-        uses: softprops/action-gh-release@v2
-        with:
-          tag_name: test
-          name: Caviar Test - design v28
-          prerelease: true
-          files: out-test/*

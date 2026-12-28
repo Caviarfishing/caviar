@@ -13,14 +13,21 @@
         android:label="@string/app_name"
         android:theme="@android:style/Theme.Material.Light.NoActionBar">
 
+        <!-- 3.12: interfața nouă (design v28) -->
         <activity
-            android:name=".MainActivity"
-            android:exported="true">
+            android:name=".WebActivity"
+            android:exported="true"
+            android:configChanges="orientation|screenSize|keyboardHidden"
+            android:theme="@android:style/Theme.Material.NoActionBar">
             <intent-filter>
                 <action android:name="android.intent.action.MAIN" />
                 <category android:name="android.intent.category.LAUNCHER" />
             </intent-filter>
         </activity>
+        <!-- interfața veche, păstrată (nu mai apare în lansator) -->
+        <activity
+            android:name=".MainActivity"
+            android:exported="false" />
 
         <receiver
             android:name=".DunareWidgetProvider"
