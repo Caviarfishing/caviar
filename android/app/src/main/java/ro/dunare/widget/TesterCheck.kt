@@ -28,7 +28,7 @@ object TesterCheck {
 
     /** Rulează pe un fir de fundal. Întoarce true dacă tocmai a fost găsit activat. */
     fun check(ctx: Context): Boolean {
-        if (BuildConfig.FLAVOR == "play") return false
+        if (BuildConfig.FLAVOR != "direct") return false
         val p = prefs(ctx)
         val mail = p.getString("mail", "").orEmpty()
         if (!p.getBoolean("sent", false) || mail.isBlank() || p.getBoolean("activated", false)) return false

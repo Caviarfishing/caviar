@@ -22,6 +22,8 @@ android {
     productFlavors {
         create("direct") { dimension = "dist" }
         create("play") { dimension = "dist" }
+        // web = aplicație de TEST cu designul v28 (ChatGPT), instalabilă lângă cea normală
+        create("web") { dimension = "dist"; applicationIdSuffix = ".test"; versionNameSuffix = "-v28" }
     }
 
     signingConfigs {
@@ -55,4 +57,5 @@ android {
 dependencies {
     implementation("androidx.work:work-runtime-ktx:2.10.0")
     implementation("androidx.core:core-ktx:1.13.1")
+    implementation("androidx.webkit:webkit:1.12.1")
 }

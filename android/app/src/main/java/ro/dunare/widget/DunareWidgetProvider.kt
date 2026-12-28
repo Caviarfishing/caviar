@@ -74,7 +74,7 @@ class DunareWidgetProvider : AppWidgetProvider() {
             val s = Repo.load(ctx)
 
             val open = PendingIntent.getActivity(
-                ctx, 0, Intent(ctx, MainActivity::class.java),
+                ctx, 0, (ctx.packageManager.getLaunchIntentForPackage(ctx.packageName) ?: Intent(ctx, MainActivity::class.java)),
                 PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT
             )
             v.setOnClickPendingIntent(R.id.w_root, open)
