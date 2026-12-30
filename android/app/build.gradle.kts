@@ -11,8 +11,8 @@ android {
         applicationId = "ro.dunare.widget"
         minSdk = 26
         targetSdk = 36
-        versionCode = 48
-        versionName = "3.12.0"
+        versionCode = 49
+        versionName = "3.12.1"
     }
 
     buildFeatures { buildConfig = true }
