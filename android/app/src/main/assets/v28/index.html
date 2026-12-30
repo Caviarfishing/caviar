@@ -571,7 +571,15 @@ function trend(values,unit){
  const label=delta>0?'↗ Creștere':delta<0?'↘ Scădere':'→ Stabilă'
  return '<span style="color:#f9fafb;margin-top:6px">'+label+' · '+(delta>0?'+':'')+delta.toLocaleString('ro-RO')+' '+unit+' în '+last+(last===1?' zi':' zile')+'</span>'
 }
-function weatherPlot(day,h){
+function hourIcon(cat,h,j,d,i){
+ const time=h.time[j],rise=d?.sunrise?.[i],set=d?.sunset?.[i]
+ const night=rise&&set&&rise<set ? time<rise||time>=set : h.is_day?.[j]===0
+ if(night&&cat===0)return '🌙'
+ if(night&&cat===1)return '<svg aria-hidden="true" width="1.2em" height="1em" style="vertical-align:-.12em" viewBox="0 0 32 28"><path fill="#ffda79" d="M24 1a10 10 0 1 0 7 14A11 11 0 0 1 24 1Z"/><path fill="#dbeaf6" stroke="#91b4d2" d="M6 26a5 5 0 0 1-1-10 8 8 0 0 1 15-1 5.5 5.5 0 1 1 2 11Z"/></svg>'
+ if(night&&cat===4)return '🌧️'
+ return ['☀️','🌤️','☁️','🌫️','🌦️','🌧️','🌨️','🌧️','⛈️'][cat]
+}
+function weatherPlot(day,h,d,i){
  const idx=[]
  h?.time?.forEach((t,j)=>{if(t.slice(0,10)===day)idx.push(j)})
  if(!idx.length)return '<p>Prognoza pe ore nu este disponibilă.</p>'
@@ -581,7 +589,7 @@ function weatherPlot(day,h){
  const row=(title,f)=>'<tr><th scope="row">'+title+'</th>'+idx.map(j=>'<td'+(current===h.time[j].slice(0,13)?' class="now"':'')+'>'+f(j)+'</td>').join('')+'</tr>'
  return '<div class="slideHint">Glisează lateral pentru toate orele ↔</div><div class="hourGrid" tabindex="0" role="region" aria-label="Prognoza pe ore"><table><tbody>'+
  row('Ora',j=>h.time[j].slice(11,16))+
- row('Vreme',j=>{const code=val('weather_code',j);if(code==null)return '—';const cat=wmo(code),icon=cat===0&&h.is_day?.[j]===0?'🌙':['☀️','🌤️','☁️','🌫️','🌦️','🌧️','🌨️','🌧️','⛈️'][cat];return '<div class="wicon">'+icon+'</div>'+COND[cat]})+
+ row('Vreme',j=>{const code=val('weather_code',j);if(code==null)return '—';const cat=wmo(code),icon=hourIcon(cat,h,j,d,i);return '<div class="wicon">'+icon+'</div>'+COND[cat]})+
  row('Temp. °C',j=>num(round(val('temperature_2m',j)),'°'))+
  row('Presiune<br>'+unit,j=>roundedPressure(h.pressure_msl?.[j])??'—')+
  row('Șanse de<br>precipitații',j=>num(val('precipitation_probability',j),'%'))+
@@ -592,7 +600,7 @@ function weatherPlot(day,h){
 function dayPanel(day,i,d,h){
  const name=['Duminică','Luni','Marți','Miercuri','Joi','Vineri','Sâmbătă'][new Date(day+'T12:00:00Z').getUTCDay()]
  const code=d.weather_code?.[i],cat=code==null?null:wmo(code)
- return '<details class="day" name="weather-day"'+(i===0?' open':'')+'><summary><b>'+name+(i===0?' · azi':'')+'<span>'+(COND[cat]||'')+'</span></b><div class="wicon">'+(['☀️','🌤️','☁️','🌫️','🌦️','🌧️','🌨️','🌧️','⛈️'][cat]||'')+'</div><div class="low">Min.<br>'+round(d.temperature_2m_min[i])+'°</div><div class="high">Max.<br>'+round(d.temperature_2m_max[i])+'°</div></summary>'+weatherPlot(day,h)+'</details>'
+ return '<details class="day" name="weather-day"'+(i===0?' open':'')+'><summary><b>'+name+(i===0?' · azi':'')+'<span>'+(COND[cat]||'')+'</span></b><div class="wicon">'+(['☀️','🌤️','☁️','🌫️','🌦️','🌧️','🌨️','🌧️','⛈️'][cat]||'')+'</div><div class="low">Min.<br>'+round(d.temperature_2m_min[i])+'°</div><div class="high">Max.<br>'+round(d.temperature_2m_max[i])+'°</div></summary>'+weatherPlot(day,h,d,i)+'</details>'
 }
 function bindHours(a){
  for(const panel of a.querySelectorAll('.day')){
