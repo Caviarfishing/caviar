@@ -109,6 +109,144 @@ function seasonalAsset(key,type,season){
  if(key==='gold')return photo.src
  return key==='day'&&type===0?'clear.webp':'delta.webp'
 }
+function reedBed(makeCanvas){
+ const sin=Math.sin,cos=Math.cos,clamp=x=>Math.max(0,Math.min(1,x))
+ const ease=x=>clamp(x)**2*(3-2*clamp(x))
+ let seed=38127
+ const rnd=()=>((seed=seed*16807%2147483647)/2147483647)
+ let plate,heads,palette,night,low,frost,prev=0,level=0,started=false
+ const reeds=[]
+ // The base and length stay fixed. Different stalks resist the same gust differently.
+ function stalk(x,h,lean,head,flex,size){
+  const phase=rnd()*6.28
+  const leaves=Array.from({length:head?6:4},(_,j)=>({
+   u: .18+j*(head?.129:.18)+rnd()*.045,
+   side: (j%2?1:-1)*(rnd()*.63+.43),az:rnd()*6.28,
+   len: (40+49*rnd())*Math.min(1,h/158),w:(1.8+rnd()*3.2)*size
+  }))
+  reeds.push({x,h,lean,head,flex,size,phase,lag:rnd()*.39,rate:2.4+rnd()*1.7,leaves,shape:Math.floor(rnd()*5),base:(rnd()-.55)*.32})
+ }
+ for(let i=0;i<17;i++)stalk(702+rnd()*163,76+rnd()*143,rnd()*.84-.23,false,.7+rnd()*.55,.72)
+ stalk(871,358,.14,true,.78,.85)
+ stalk(884,398,.21,true,.54,.75)
+ stalk(847,312,.4,true,1.12,1.05)
+ stalk(829,256,.39,true,.75,.84)
+ stalk(886,294,.46,true,1.01,.92)
+ stalk(803,190,.38,true,1.23,.83)
+ stalk(835,220,.49,true,.68,.86)
+ stalk(759,148,.21,true,1.05,.68)
+ stalk(789,123,.42,true,.77,.71)
+ for(let i=0;i<12;i++)stalk(700+rnd()*155,58+rnd()*136,rnd()*.9-.32,false,.67+rnd()*.76,.95)
+ function headSprite(){
+  const c=makeCanvas(328,224),p=c.getContext('2d')
+  p.scale(3.2,3.2);p.translate(97,61);p.lineCap='round'
+  function hair(x,y,cx,cy,ex,ey,w,color,a){
+   p.globalAlpha=a;p.strokeStyle=color;p.lineWidth=w
+   p.beginPath();p.moveTo(x,y);p.quadraticCurveTo(cx,cy,ex,ey);p.stroke()
+  }
+  const [sh,mid,rim,lit]=palette
+  const rise=48+rnd()*8
+  hair(0,0,-38,-rise,-76,-26,1.22,sh,1)
+  hair(0,-.55,-38,-rise-.9,-76,-27,.58,lit,.94)
+  for(let i=0;i<21;i++){
+   const u=.08+i*.041+rnd()*.025,x=-76*u,y=-2*rise*u*(1-u)-26*u*u
+   const len=(.45+.65*sin(3.14*u))*(10+rnd()*13),drop=(i%3===0?-7:4)+u*8+rnd()*8
+   const ex=x-len,ey=y+drop,cy=y-6+u*5-rnd()*5
+   hair(x,y,x-len*.69,cy,ex,ey,1,sh,.95)
+   for(let j=0;j<31;j++){
+    const f=rnd(),h=(rnd()-.5)*5,xx=x-len*f,yy=y*(1-f)**2+2*cy*f*(1-f)+ey*f*f
+    hair(xx,yy,xx-3-rnd()*4,yy+h*.65,xx-3-rnd()*7,yy+h+f*5,.26+rnd()*.49,[sh,mid,rim,lit][Math.floor(rnd()*3.65)],.45+rnd()*.51)
+   }
+   hair(x,y-.8,x-len*.64,cy-1.6,ex,ey,.38+rnd()*.51,lit,.87)
+  }
+  return c
+ }
+ function prepare(bg,mode){
+  seed=53971
+  low=mode==='gold'
+  frost=mode==='snow'
+  const sample=makeCanvas(832,468),b=sample.getContext('2d')
+  b.drawImage(bg,0,0,832,468)
+  const [r,g,blue]=b.getImageData(690,55,1,1).data
+  night=r+g+blue<220
+  const sunset=low||r>blue*1.12
+  const green=mode==='clear'||mode==='delta'
+  palette=frost?['#273745','#708499','#bacbdc','#f3f8ff','#364350','#a5b7cd']:
+   night?['#060e1a','#242838','#6a7180','#b3c2d7','#101923','#414e63']:
+   sunset?['#241304','#5a2d15','#ab602d','#ffbf69','#231805','#8a511d']:
+   mode==='rain'?['#12181a','#3e3a32','#7c7870','#b9bec5','#121d19','#46503e']:
+   green?['#37240d','#84612b','#d8b15d','#fff3b7','#26310b','#94a137']:
+   ['#4c352d','#996f4c','#dfb685','#fff2ce','#4b3929','#b29469']
+  heads=Array.from({length:5},headSprite)
+  // Fixed backing behind the tall seed heads. It is built only when the scene changes.
+  plate=makeCanvas(344,664)
+  const p=plate.getContext('2d')
+  p.scale(2,2)
+  const end=low?747:709,start=low?709:680
+  p.save();p.translate(172,0);p.scale(-1,1);p.filter="blur(2px)"
+  p.drawImage(bg,start*bg.width/832,0,(end-start)*bg.width/832,332*bg.height/468,0,0,172,332)
+  p.restore()
+  p.globalCompositeOperation='destination-in'
+  const x=p.createLinearGradient(0,0,172,0)
+  x.addColorStop(0,'#0000');x.addColorStop(low?.43:.22,'#0000');x.addColorStop(low?.70:.355,'#000');x.addColorStop(1,'#000')
+  p.fillStyle=x;p.fillRect(0,0,172,332)
+  const y=p.createLinearGradient(0,0,0,332)
+  y.addColorStop(0,'#0000');y.addColorStop(.18,'#000');y.addColorStop(low?.62:.57,'#000');y.addColorStop(low?.76:.72,'#0000')
+  p.fillStyle=y;p.fillRect(0,0,172,332)
+ }
+ function render(g,t,v,still=false){
+  if(!plate)return
+  const target=v>25?4:v>15?2:0
+  if(!target||still){level=0;started=true}
+  const dt=Math.max(0,Math.min(.1,t-prev));prev=t
+  if(target&&!still)level=started?level+(target-level)*(1-Math.exp(-dt*4)):target
+  started=true
+  if(!level)t=0
+  const boost=1.15,amplitude=11.4*level*boost,lean=(level<=2?level*6:12+15*(level-2)/2)*boost
+  g.save();g.drawImage(plate,660,0,172,332)
+  const [dark,mid,rim,lit,leaf,edge]=palette
+  g.lineCap='round'
+  for(const a of reeds){
+   const h=a.h*(low?.85:frost?.95:1),root=a.x+(low?25:0)
+   const z=t-a.lag+(root-730)*.002
+   const gust=.74*sin(2.46*z+.26*sin(1.14*z))+.26*sin(3.84*z+.47)
+   const response=.68*gust+.32*sin(a.rate*t+a.phase)+.105*sin(4.81*t+a.phase*1.7)
+   const arc=1.66*a.flex*(lean+amplitude*response)/330
+   const local=(u)=>a.base*(1-u)+a.lean*u+arc*u*(2-u)+(a.head?.35*u**6:0)
+   let x=root,y=479
+   g.beginPath();g.moveTo(x,y)
+   const pos=[]
+   for(let j=1;j<=16;j++){
+    const u=(j-.5)/16,th=local(u)
+    x-=sin(th)*h/16;y-=cos(th)*h/16
+    g.lineTo(x,y);pos.push([x,y])
+   }
+   g.lineWidth=(a.head?1.95:1.04)*a.size;g.strokeStyle=leaf;g.stroke()
+   g.save();g.translate(-.56,0);g.lineWidth=.46*a.size;g.strokeStyle=edge;g.stroke();g.restore()
+   for(const l of a.leaves){
+    const [X,Y]=pos[Math.round(15*l.u)]
+    const flutter=(sin(4.3*t+l.az+a.phase)*.12+sin(2.27*z+l.az)*.1)*Math.min(1,level/2)
+    const L=l.len,side=l.side,flex=arc*.65+flutter*level*.43
+    const dx=L*(side-flex*.72),dy=L*(.34+l.u*.68+flutter*.65)
+    const mx=X+dx*.53-L*flex*.18,my=Y-dy*.91-L*.1
+    const ex=X+dx,ey=Y-dy*.4+L*(.37+flutter+arc*.31)
+    const w=l.w*(.65+.35*cos(l.az+flutter))
+    g.fillStyle=leaf;g.beginPath();g.moveTo(X,Y);g.quadraticCurveTo(mx,my-w,ex,ey);g.quadraticCurveTo(mx+w*side,my+w,X,Y);g.fill()
+    g.strokeStyle=edge;g.lineWidth=frost?1.18:.53;g.beginPath();g.moveTo(X,Y);g.quadraticCurveTo(mx,my-w,ex,ey);g.stroke()
+   }
+   if(a.head){
+    g.save();g.translate(x,y)
+    g.rotate(.08+(a.lean-.3)*.7-arc*.84+.11*sin(a.phase)+.035*Math.min(1,level/2)*sin(t*3.1+a.phase))
+    g.scale(a.size*(.87+.12*cos(a.phase)),a.size*(1+.15*sin(a.phase)));g.drawImage(heads[a.shape],-97,-61,102.5,70);g.restore()
+   }
+  }
+  g.restore()
+ }
+ return {prepare,render}
+}
+
+const reeds=reedBed((w,h)=>Object.assign(document.createElement('canvas'),{width:w,height:h}))
+let reedAnchor=.96
 function syncSky(){
  const {key,night,type}=sceneFor(forecast?.current,forecast?.daily)
  const season=seasonNow(),asset=seasonalAsset(key,type,season)
@@ -140,6 +278,8 @@ function syncSky(){
    bg.fillStyle=shade;bg.fillRect(0,0,w,h)
   }
   document.getElementById('ambience').getContext('2d').drawImage(backdrop,0,0,320,180)
+  reedAnchor=original?.64:.96
+  reeds.prepare(backdrop,original?'gold':key==='snow'?'snow':key==='night'?'night':type===8||night?'night':type>=2?'rain':asset.slice(0,-5))
   sceneType=type;frameKey=key;lens=null
  }
  img.onerror=()=>{requestKey='';if(key!=='gold'&&photo.naturalWidth)bg.drawImage(photo,0,0,1230,620,0,0,3840,2160)}
@@ -337,7 +477,8 @@ function fallRain(t,code){
  const dt=reset?0:Math.min(.08,t-f.last)
  f.last=t
  const breeze=.48*S(.92*t)+.31*S(2.14*t+1.6)+.21*S(.35*t+3)
- const wind=(storm?.33:heavy?.21:drizzle?.065:.115)+(storm?.25:heavy?.16:.085)*breeze
+ const kmh=Math.max(0,Number(forecast?.current?.wind_speed_10m??(storm?30:heavy?20:10)))
+ const wind=Math.min(.94,kmh*.017)*(1+.22*breeze)
  const amount=drizzle?75:storm?365:heavy?285:code===61?115:178
  function spawn(d,initial){
   const z=rand()**1.5
@@ -379,12 +520,12 @@ function fallRain(t,code){
  g.restore()
 }
 function atmosphere(t){
- drift(t)
+ drift(0)
  const sampleCode=forecast?.current?.weather_code
  const storm=sceneType===8,snow=sceneType===6,rain=[4,5,7,8].includes(sceneType)
  if(storm&&!reduced.matches)lightning(t)
  if(sceneType===3){
-  for(let i=0;i<4;i++){let x=160+i*62+85*S(.2*t+i),mist=g.createRadialGradient(x,325,0,x,325,148);mist.addColorStop(0,'#e1ebf054');mist.addColorStop(1,'#e1ebf000');box(14,150,422,310,0,mist)}
+  for(let i=0;i<4;i++){let x=160+i*62+85*S(i),mist=g.createRadialGradient(x,325,0,x,325,148);mist.addColorStop(0,'#e1ebf054');mist.addColorStop(1,'#e1ebf000');box(14,150,422,310,0,mist)}
  }
  if(rain)fallRain(t,sampleCode)
  if(snow){
@@ -411,6 +552,12 @@ function gaugeOffset(t){
 function page(m,t,p){
 g.clearRect(14,150,422,310)
 g.save();box(14,150,422,310,22,'transparent');g.clip()
+if(!reduced.matches&&frameKey){
+ const ratio=310/468
+ g.save();g.translate(14-(832*ratio-422)*reedAnchor,150);g.scale(ratio,ratio)
+ reeds.render(g,t,forecast?.current?.wind_speed_10m)
+ g.restore()
+}
 atmosphere(t)
 let sky=g.createLinearGradient(14,0,320,0);sky.addColorStop(0,'#02172bc0');sky.addColorStop(1,'#02172b00');box(14,150,422,310,0,sky)
 let sun=frameKey==='gold'?330:frameKey==='day'?309:460
@@ -626,7 +773,7 @@ a.innerHTML='<h2>Prognoza cotei · cm'+trend(v,'cm')+'</h2>'+(valid.length<2?'St
 onhashchange=()=>{show();scrollTo(0,0)};refresh()
 fetch('https://caviarfishing.github.io/caviar/data/afdj.json',{cache:'no-store'}).then(r=>r.json()).then(list=>{if(Array.isArray(list)&&list.length&&list.every(x=>typeof x.station==='string'&&Number.isFinite(x.cota)&&typeof x.date==='string')){rows=list;backup=false;river=pickGauge(rows,loc[1],loc[2]);show()}}).catch(()=>{})
 let last=-50
-function loop(t){if(active<2&&t-last>(reduced.matches?200:40)){page(active,reduced.matches?0:t/1000,1);last=t}requestAnimationFrame(loop)}
+function loop(t){if(active<2&&t-last>(reduced.matches?200:15)){page(active,reduced.matches?0:t/1000,1);last=t}requestAnimationFrame(loop)}
 requestAnimationFrame(loop)
 setInterval(()=>{if(!document.hidden&&!busy&&active<2&&!document.querySelector('.day[open]'))refresh()},900000)
 </script></html>
